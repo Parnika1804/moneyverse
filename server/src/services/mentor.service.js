@@ -3,6 +3,11 @@ import { getAiProvider, getAiProviderStatus } from './aiProvider.interface.js';
 
 const USERS_COLLECTION = 'users';
 const RUNS_SUBCOLLECTION = 'runs';
+const BUSINESS_RUNS_SUBCOLLECTION = 'businessRuns';
+
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX_REQUESTS = 15;
+const rateLimitBuckets = new Map();
 
 export const MENTOR_SECTIONS = Object.freeze([
   'performance_analysis',
@@ -10,6 +15,7 @@ export const MENTOR_SECTIONS = Object.freeze([
   'personalized_advice',
   'explain_decisions',
   'financial_challenges',
+  'business_mentor',
 ]);
 
 export class MentorError extends Error {
@@ -18,6 +24,29 @@ export class MentorError extends Error {
     this.name = 'MentorError';
     this.statusCode = statusCode;
   }
+}
+
+export function resetMentorRateLimits() {
+  rateLimitBuckets.clear();
+}
+
+export function checkMentorRateLimit(
+  uid,
+  { now = Date.now(), windowMs = RATE_LIMIT_WINDOW_MS, maxRequests = RATE_LIMIT_MAX_REQUESTS } = {},
+) {
+  const existing = rateLimitBuckets.get(uid) || [];
+  const recent = existing.filter((timestamp) => now - timestamp < windowMs);
+
+  if (recent.length >= maxRequests) {
+    rateLimitBuckets.set(uid, recent);
+    throw new MentorError(
+      'Too many AI Mentor requests. Please wait a minute before requesting another analysis.',
+      429,
+    );
+  }
+
+  recent.push(now);
+  rateLimitBuckets.set(uid, recent);
 }
 
 function serializeTimestamp(value) {
@@ -51,6 +80,34 @@ function serializeRunSummary(docId, data) {
 
 function serializeFullRun(docId, data) {
   const summary = serializeRunSummary(docId, data);
+  return {
+    ...summary,
+    history: Array.isArray(data.history) ? data.history : [],
+  };
+}
+
+function serializeBusinessRunSummary(docId, data) {
+  const history = Array.isArray(data.history) ? data.history : [];
+  return {
+    runId: docId,
+    type: 'business_simulation',
+    businessType: data.businessType || data.state?.businessType || null,
+    businessName: data.businessName || data.state?.businessName || null,
+    status: data.completed ? 'completed' : 'active',
+    completed: Boolean(data.completed),
+    durationWeeks: data.durationWeeks || 12,
+    weeksCompleted: typeof data.weeksCompleted === 'number' ? data.weeksCompleted : history.length,
+    state: data.state || null,
+    score: typeof data.score === 'number' ? data.score : null,
+    grade: data.grade || null,
+    historyCount: history.length,
+    createdAt: serializeTimestamp(data.createdAt),
+    updatedAt: serializeTimestamp(data.updatedAt),
+  };
+}
+
+function serializeFullBusinessRun(docId, data) {
+  const summary = serializeBusinessRunSummary(docId, data);
   return {
     ...summary,
     history: Array.isArray(data.history) ? data.history : [],
@@ -204,12 +261,76 @@ export async function getStudentRunForMentor(uid, runId) {
   };
 }
 
-export async function requestMentorAdvisory(uid, rawBody) {
+export async function listStudentBusinessRunsForMentor(uid) {
+  const db = getDb();
+  const snapshot = await db
+    .collection(USERS_COLLECTION)
+    .doc(uid)
+    .collection(BUSINESS_RUNS_SUBCOLLECTION)
+    .orderBy('createdAt', 'desc')
+    .limit(25)
+    .get();
+
+  const runs = [];
+  for (const doc of snapshot.docs) {
+    const data = doc.data() || {};
+    if (data.uid && data.uid !== uid) {
+      continue;
+    }
+    runs.push(serializeBusinessRunSummary(doc.id, data));
+  }
+
+  return {
+    readOnly: true,
+    aiStatus: getAiProviderStatus(),
+    runs,
+  };
+}
+
+export async function getStudentBusinessRunForMentor(uid, runId) {
+  if (typeof runId !== 'string' || runId.trim().length === 0 || runId.trim().length > 128) {
+    throw new MentorError('businessRunId must be a valid non-empty string.', 400);
+  }
+
+  const normalizedRunId = runId.trim();
+  const db = getDb();
+  const docSnap = await db
+    .collection(USERS_COLLECTION)
+    .doc(uid)
+    .collection(BUSINESS_RUNS_SUBCOLLECTION)
+    .doc(normalizedRunId)
+    .get();
+
+  if (!docSnap.exists) {
+    throw new MentorError('Business simulation run not found for this user.', 404);
+  }
+
+  const data = docSnap.data();
+  assertRunOwnership(uid, data);
+
+  const run = serializeFullBusinessRun(docSnap.id, data);
+  const aiStatus = getAiProviderStatus();
+
+  return {
+    readOnly: true,
+    aiStatus,
+    run,
+  };
+}
+
+export async function requestMentorAdvisory(
+  uid,
+  rawBody,
+  {
+    loadPersonalRun = getStudentRunForMentor,
+    loadBusinessRun = getStudentBusinessRunForMentor,
+  } = {},
+) {
   if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
     throw new MentorError('Request body must be a JSON object.', 400);
   }
 
-  const { section, runId = null, month = null } = rawBody;
+  const { section, runId = null, businessRunId = null, month = null } = rawBody;
 
   if (typeof section !== 'string' || !MENTOR_SECTIONS.includes(section)) {
     throw new MentorError(
@@ -219,10 +340,18 @@ export async function requestMentorAdvisory(uid, rawBody) {
   }
 
   let runContext = null;
+  let businessRunContext = null;
   let selectedMonthEntry = null;
 
-  if (runId !== null && runId !== '') {
-    const context = await getStudentRunForMentor(uid, runId);
+  if (section === 'business_mentor') {
+    const targetBusinessRunId = businessRunId || runId;
+    if (!targetBusinessRunId) {
+      throw new MentorError('businessRunId (or runId) is required for section "business_mentor".', 400);
+    }
+    const context = await loadBusinessRun(uid, targetBusinessRunId);
+    businessRunContext = context.run;
+  } else if (runId !== null && runId !== '') {
+    const context = await loadPersonalRun(uid, runId);
     runContext = context.run;
 
     if (month !== null && month !== undefined) {
@@ -235,6 +364,8 @@ export async function requestMentorAdvisory(uid, rawBody) {
       if (!selectedMonthEntry) {
         throw new MentorError(`Month ${monthNum} has not been completed in this run yet.`, 404);
       }
+    } else if (section === 'explain_decisions') {
+      throw new MentorError('month is required for section "explain_decisions".', 400);
     }
   } else if (section !== 'financial_challenges') {
     throw new MentorError(`runId is required for section "${section}".`, 400);
@@ -248,6 +379,7 @@ export async function requestMentorAdvisory(uid, rawBody) {
       readOnly: true,
       section,
       runId: runContext?.runId || null,
+      businessRunId: businessRunContext?.runId || null,
       month: selectedMonthEntry?.month || null,
       selectedMonthEntry,
       aiStatus,
@@ -256,10 +388,13 @@ export async function requestMentorAdvisory(uid, rawBody) {
     };
   }
 
-  // Future Phase 10 provider execution hook (strictly read-only advisory)
+  // Enforce per-user rate limit only when invoking the external AI provider
+  checkMentorRateLimit(uid);
+
   const advisory = await provider.generateAdvisory({
     section,
     run: runContext,
+    businessRun: businessRunContext,
     selectedMonthEntry,
   });
 
@@ -267,6 +402,7 @@ export async function requestMentorAdvisory(uid, rawBody) {
     readOnly: true,
     section,
     runId: runContext?.runId || null,
+    businessRunId: businessRunContext?.runId || null,
     month: selectedMonthEntry?.month || null,
     selectedMonthEntry,
     aiStatus,

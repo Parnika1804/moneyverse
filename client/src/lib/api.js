@@ -88,10 +88,26 @@ export async function fetchMentorRunContext(runId) {
   return data;
 }
 
-export async function requestMentorAdvisory({ section, runId = null, month = null }) {
+export async function fetchMentorBusinessRuns() {
+  const { data } = await api.get('/mentor/business-runs');
+  return data;
+}
+
+export async function fetchMentorBusinessRunContext(runId) {
+  const { data } = await api.get(`/mentor/business-runs/${encodeURIComponent(runId)}`);
+  return data;
+}
+
+export async function requestMentorAdvisory({
+  section,
+  runId = null,
+  businessRunId = null,
+  month = null,
+}) {
   const { data } = await api.post('/mentor/request', {
     section,
     runId,
+    businessRunId,
     month,
   });
   return data;

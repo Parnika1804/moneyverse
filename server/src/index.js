@@ -1,8 +1,16 @@
 import 'dotenv/config';
 import app from './app.js';
+import { initializeGroqProvider, resolveGroqModel } from './services/groq.adapter.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const HOST = process.env.HOST || '0.0.0.0';
+
+const groqEnabled = initializeGroqProvider(process.env);
+if (groqEnabled) {
+  console.log(`MoneyVerse AI Mentor registered with Groq (${resolveGroqModel(process.env)})`);
+} else {
+  console.log('MoneyVerse AI Mentor running in unconfigured fallback mode (GROQ_API_KEY not set)');
+}
 
 const server = app.listen(PORT, HOST, () => {
   console.log(
