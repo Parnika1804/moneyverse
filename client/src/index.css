@@ -635,6 +635,33 @@
   }
 }
 
+/* Subtle pop-in for badges, chips, and feedback banners */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pop-in {
+  animation: pop-in 360ms var(--ease-out-expo) both;
+}
+
+/* Auto-stagger direct children (lists, grids, timeline rows) */
+.stagger-children > * {
+  animation: rise-in 480ms var(--ease-out-expo) both;
+}
+.stagger-children > *:nth-child(2) { animation-delay: 40ms; }
+.stagger-children > *:nth-child(3) { animation-delay: 80ms; }
+.stagger-children > *:nth-child(4) { animation-delay: 120ms; }
+.stagger-children > *:nth-child(5) { animation-delay: 160ms; }
+.stagger-children > *:nth-child(6) { animation-delay: 200ms; }
+.stagger-children > *:nth-child(7) { animation-delay: 240ms; }
+.stagger-children > *:nth-child(n + 8) { animation-delay: 280ms; }
+
 
 
 /* ?still: everything at its final frame, for static screenshots */

@@ -336,7 +336,7 @@ export default function LearningHubPage() {
             {lessons.map((l, i) => (
               <li
                 key={l.id}
-                className={`h-1.5 rounded-full transition-all ${
+                className={`h-1.5 rounded-full transition-all duration-300 ${
                   i === currentIndex ? 'w-8 bg-lilac-deep' : (l.progress?.bestScore ?? 0) >= (l.progress?.totalQuestions ?? l.questions?.length ?? 3) ? 'w-3 bg-green' : 'w-3 bg-ink/15'
                 }`}
                 title={l.title}
@@ -529,24 +529,24 @@ export default function LearningHubPage() {
                               aria-checked={isSelected}
                               disabled={submitting || Boolean(quizResponse)}
                               onClick={() => handleSelectOption(qIndex, optIndex)}
-                              className={`flex w-full items-center gap-3.5 rounded-[1rem] border px-4 py-3.5 text-left text-[1rem] transition-colors disabled:cursor-default ${tone}`}
+                              className={`flex w-full items-center gap-3.5 rounded-[1rem] border px-4 py-3.5 text-left text-[1rem] transition-all duration-150 active:scale-[0.99] disabled:cursor-default disabled:active:scale-100 ${tone}`}
                             >
                               <span
-                                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
+                                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors duration-150 ${
                                   isSelected || isCorrectOption ? 'border-current' : 'border-line-strong'
                                 }`}
                                 aria-hidden="true"
                               >
-                                {(isSelected || isCorrectOption) && <span className="h-2 w-2 rounded-full bg-current" />}
+                                {(isSelected || isCorrectOption) && <span className="pop-in h-2 w-2 rounded-full bg-current" />}
                               </span>
                               <span className="leading-snug">{optionText}</span>
-                              {isCorrectOption && <CheckCircle2 className="ml-auto h-4 w-4 shrink-0" aria-label="Right answer" />}
-                              {isWrongSelection && <XCircle className="ml-auto h-4 w-4 shrink-0" aria-label="Your answer" />}
+                              {isCorrectOption && <CheckCircle2 className="pop-in ml-auto h-4 w-4 shrink-0" aria-label="Right answer" />}
+                              {isWrongSelection && <XCircle className="pop-in ml-auto h-4 w-4 shrink-0" aria-label="Your answer" />}
                             </button>
                           );
                         })}
                       </div>
-                      {graded && <p className="mt-3 max-w-[62ch] pl-8 text-[0.9375rem] leading-relaxed text-ink-2">{graded.explanation}</p>}
+                      {graded && <p className="rise-in mt-3 max-w-[62ch] pl-8 text-[0.9375rem] leading-relaxed text-ink-2">{graded.explanation}</p>}
                     </fieldset>
                   </li>
                 );
