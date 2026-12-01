@@ -414,7 +414,7 @@ function Questions() {
 
 export default function LandingPage() {
   useEffect(() => {
-    document.title = 'MoneyVerse · Learn Money by Living a Year of It';
+    document.title = 'MoneyVerse';
   }, []);
   const { user } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
