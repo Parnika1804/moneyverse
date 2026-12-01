@@ -19,7 +19,18 @@ export const api = axios.create({
   },
 });
 
+const getCache = new Map();
+const CACHE_TTL_MS = 30_000;
+
+export function clearApiCache() {
+  getCache.clear();
+}
+
 api.interceptors.request.use(async (config) => {
+  if (config.method && config.method.toLowerCase() !== 'get') {
+    getCache.clear();
+  }
+
   const url = config.url || '';
   if (url === '/health' || url.endsWith('/health')) {
     return config;
@@ -35,6 +46,18 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+async function cachedGet(url, config) {
+  const uid = auth?.currentUser?.uid || 'anon';
+  const key = `${uid}:${url}:${JSON.stringify(config?.params || null)}`;
+  const hit = getCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    return hit.data;
+  }
+  const { data } = await api.get(url, config);
+  getCache.set(key, { data, at: Date.now() });
+  return data;
+}
+
 export async function fetchHealth() {
   const { data } = await api.get('/health');
   return data;
@@ -46,8 +69,7 @@ export async function initProfile(payload = {}) {
 }
 
 export async function fetchProfile() {
-  const { data } = await api.get('/profile');
-  return data;
+  return cachedGet('/profile');
 }
 
 export async function startPersonalSimulation() {
@@ -74,28 +96,23 @@ export async function stepPersonalSimulation({
 
 export async function fetchPersonalHistory(runId = null) {
   const params = runId ? { runId } : undefined;
-  const { data } = await api.get('/personal/history', { params });
-  return data;
+  return cachedGet('/personal/history', { params });
 }
 
 export async function fetchMentorRuns() {
-  const { data } = await api.get('/mentor/runs');
-  return data;
+  return cachedGet('/mentor/runs');
 }
 
 export async function fetchMentorRunContext(runId) {
-  const { data } = await api.get(`/mentor/runs/${encodeURIComponent(runId)}`);
-  return data;
+  return cachedGet(`/mentor/runs/${encodeURIComponent(runId)}`);
 }
 
 export async function fetchMentorBusinessRuns() {
-  const { data } = await api.get('/mentor/business-runs');
-  return data;
+  return cachedGet('/mentor/business-runs');
 }
 
 export async function fetchMentorBusinessRunContext(runId) {
-  const { data } = await api.get(`/mentor/business-runs/${encodeURIComponent(runId)}`);
-  return data;
+  return cachedGet(`/mentor/business-runs/${encodeURIComponent(runId)}`);
 }
 
 export async function requestMentorAdvisory({
@@ -135,13 +152,11 @@ export async function stepBusinessSimulation({
 
 export async function fetchBusinessHistory(runId = null) {
   const params = runId ? { runId } : undefined;
-  const { data } = await api.get('/business/history', { params });
-  return data;
+  return cachedGet('/business/history', { params });
 }
 
 export async function fetchLessons() {
-  const { data } = await api.get('/content/lessons');
-  return data;
+  return cachedGet('/content/lessons');
 }
 
 export async function submitLessonQuiz({ lessonId, answers }) {
@@ -153,6 +168,5 @@ export async function submitLessonQuiz({ lessonId, answers }) {
 }
 
 export async function fetchLeaderboard() {
-  const { data } = await api.get('/leaderboard');
-  return data;
+  return cachedGet('/leaderboard');
 }

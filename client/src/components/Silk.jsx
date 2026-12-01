@@ -49,7 +49,7 @@ export default function Silk({ tone = 'sage', seed = 1, strands = 70, className 
   }, [seed, strands, fold]);
 
   return (
-    <svg viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" className={className} aria-hidden="true">
+    <svg viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice" className={className} style={{ contain: 'strict' }} aria-hidden="true">
       <defs>
         <radialGradient id={`${id}-glow`} cx="78%" cy="18%" r="70%">
           <stop offset="0%" stopColor={t.light} />
