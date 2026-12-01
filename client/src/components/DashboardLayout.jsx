@@ -167,8 +167,7 @@ export default function DashboardLayout() {
   useEffect(() => {
     window.scrollTo(0, 0);
     setMenuOpen(false);
-    const current = [...NAV_ITEMS].reverse().find((item) => location.pathname.startsWith(item.to));
-    document.title = `${current?.label || 'Overview'} · MoneyVerse`;
+    document.title = 'MoneyVerse';
   }, [location.pathname]);
 
   return (

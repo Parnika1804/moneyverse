@@ -6,7 +6,7 @@ import AuthShell, { Field, FormError, PasswordField } from '../components/AuthSh
 
 export default function SignupPage() {
   useEffect(() => {
-    document.title = 'Sign up · MoneyVerse';
+    document.title = 'MoneyVerse';
   }, []);
   const { user, loading, isFirebaseConfigured, missingFirebaseEnvVars, signup } = useAuth();
   const navigate = useNavigate();

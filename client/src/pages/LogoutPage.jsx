@@ -6,7 +6,7 @@ import AuthShell, { FormError } from '../components/AuthShell';
 
 export default function LogoutPage() {
   useEffect(() => {
-    document.title = 'Signed out · MoneyVerse';
+    document.title = 'MoneyVerse';
   }, []);
   const { logout } = useAuth();
   const [status, setStatus] = useState('signing-out');
