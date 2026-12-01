@@ -1,174 +1,66 @@
-import { Calendar, CheckCircle2, Clock } from 'lucide-react';
-import { formatINR } from '../personal/formatters';
+import { formatINR, sentence } from '../personal/formatters';
 import { getBusinessEventMeta } from './businessMeta';
 
-export default function BusinessTimeline({
-  durationWeeks = 12,
-  weeksCompleted = 0,
-  currentWeek = 1,
-  completed = false,
-  history = [],
-}) {
-  const weekSlots = Array.from({ length: durationWeeks }, (_, idx) => idx + 1);
-
+/** Every week traded, as one ledger: what happened, what sold, what was left. */
+export default function BusinessTimeline({ history = [] }) {
   return (
-    <section className="glass-panel rounded-3xl p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <Calendar className="h-5 w-5 text-emerald-300" />
-          <div>
-            <h2 className="font-display text-lg font-bold text-white">
-              12-Week Progress Timeline
-            </h2>
-            <p className="text-xs text-slate-400">
-              {completed
-                ? `Completed all ${durationWeeks} weeks`
-                : `${weeksCompleted} of ${durationWeeks} weeks completed · Active: Week ${currentWeek}`}
-            </p>
-          </div>
-        </div>
-        <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-mono text-xs font-semibold text-emerald-300">
-          {weeksCompleted}/{durationWeeks} Weeks
-        </span>
-      </div>
+    <section aria-labelledby="weeks-heading" className="open-section">
+      <h2 id="weeks-heading" className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+        Week by Week
+      </h2>
 
-      {/* 12-Week Stepper */}
-      <div className="mt-5 grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-12">
-        {weekSlots.map((slot) => {
-          const isDone = slot <= weeksCompleted;
-          const isCurrent = !completed && slot === currentWeek;
-
-          return (
-            <div
-              key={slot}
-              className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2 text-center transition ${
-                isDone
-                  ? 'border-emerald-400/35 bg-emerald-400/12 text-emerald-200'
-                  : isCurrent
-                    ? 'border-indigo-400/50 bg-indigo-400/15 text-white shadow-[0_0_16px_rgba(129,140,248,0.2)]'
-                    : 'border-white/8 bg-white/[0.02] text-slate-500'
-              }`}
-            >
-              <span className="font-mono text-[11px] font-semibold">W{slot}</span>
-              <span className="mt-0.5 text-[10px]">
-                {isDone ? (
-                  <CheckCircle2 className="mx-auto h-3 w-3 text-emerald-400" />
-                ) : isCurrent ? (
-                  'Now'
-                ) : (
-                  '—'
-                )}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Weekly Ledger */}
-      <div className="mt-6">
-        {history.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-6 text-center">
-            <Clock className="mx-auto h-6 w-6 text-slate-500" />
-            <p className="mt-2.5 text-sm font-semibold text-slate-200">
-              No weekly decisions submitted yet
-            </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Submit your Week 1 restock, pricing, and marketing plan to see backend-calculated
-              sales, profit/loss, and market events here.
-            </p>
-          </div>
-        ) : (
-          <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
-            {[...history].reverse().map((entry) => {
-              const evMeta = getBusinessEventMeta(entry.event?.type);
-              const EvIcon = evMeta.icon;
-              const b = entry.breakdown || {};
-              const d = entry.decision || {};
-              const isProfit = (b.profit ?? 0) >= 0;
-
-              return (
-                <div
-                  key={entry.week}
-                  className="rounded-2xl border border-white/8 bg-[#070c18]/80 p-4 transition hover:border-white/15"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-400/15 font-mono text-xs font-bold text-indigo-200">
-                        W{entry.week}
-                      </span>
-                      <div>
-                        <p className="text-sm font-semibold text-white">
-                          {entry.event?.title || `Week ${entry.week}`}
-                        </p>
-                        <p className="text-xs text-slate-400">{entry.event?.description}</p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {entry.event && (
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${evMeta.badgeClass}`}
-                        >
-                          <EvIcon className="h-3 w-3" />
-                          {evMeta.label}
+      {history.length === 0 ? (
+        <p className="mt-2 text-[0.9375rem] text-muted">Your weeks show up here as you trade.</p>
+      ) : (
+        <div className="-mx-2 mt-5 overflow-x-auto">
+          <table className="num w-full min-w-[44rem] border-collapse text-left text-[0.9375rem]">
+            <thead>
+              <tr className="text-[0.8125rem] text-muted">
+                <th scope="col" className="px-2 pb-3 font-normal">Week</th>
+                <th scope="col" className="px-2 pb-3 font-normal">What happened</th>
+                <th scope="col" className="px-2 pb-3 text-right font-normal">Sold</th>
+                <th scope="col" className="px-2 pb-3 text-right font-normal">Revenue</th>
+                <th scope="col" className="px-2 pb-3 text-right font-normal">Costs</th>
+                <th scope="col" className="px-2 pb-3 text-right font-normal">Profit</th>
+                <th scope="col" className="px-2 pb-3 text-right font-normal">Cash</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...history].reverse().map((entry) => {
+                const meta = getBusinessEventMeta(entry.event?.type);
+                const Icon = meta.icon;
+                const b = entry.breakdown || {};
+                const d = entry.decision || {};
+                const up = (b.profit ?? 0) >= 0;
+                return (
+                  <tr key={entry.week} className="align-middle odd:bg-white/70 [&>td:first-child]:rounded-l-[0.875rem] [&>td:last-child]:rounded-r-[0.875rem]">
+                    <td className="px-2 py-3.5 text-ink-2">{entry.week}</td>
+                    <td className="px-2 py-3.5">
+                      <span className="flex items-center gap-2.5">
+                        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${meta.iconWrapClass}`}>
+                          <Icon className="h-3.5 w-3.5" />
                         </span>
-                      )}
-                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-sky-300">
-                        Score {entry.scoreAfterWeek}
+                        <span className="text-ink">{entry.event ? sentence(entry.event.title) : meta.label}</span>
                       </span>
-                    </div>
-                  </div>
-
-                  {/* Backend Weekly Results */}
-                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/8 pt-3 text-[11px] sm:grid-cols-3 lg:grid-cols-6">
-                    <div>
-                      <span className="block text-slate-500">Sold / Price</span>
-                      <span className="font-mono font-semibold text-white">
-                        {b.unitsSold} @ {formatINR(d.sellingPrice)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-500">Revenue</span>
-                      <span className="font-mono font-semibold text-emerald-300">
-                        {formatINR(b.revenue)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-500">Expenses</span>
-                      <span className="font-mono font-semibold text-slate-200">
-                        {formatINR(b.expenses)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-500">Profit / Loss</span>
-                      <span
-                        className={`font-mono font-semibold ${
-                          isProfit ? 'text-emerald-300' : 'text-rose-300'
-                        }`}
-                      >
-                        {isProfit ? '+' : ''}
-                        {formatINR(b.profit)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-500">End Inventory</span>
-                      <span className="font-mono font-semibold text-slate-200">
-                        {b.endingInventory} units
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-slate-500">End Cash</span>
-                      <span className="font-mono font-semibold text-sky-300">
-                        {formatINR(b.remainingCash)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                    </td>
+                    <td className="px-2 py-3.5 text-right text-ink">
+                      {b.unitsSold}
+                      <span className="text-muted"> at {formatINR(d.sellingPrice)}</span>
+                    </td>
+                    <td className="px-2 py-3.5 text-right text-ink">{formatINR(b.revenue)}</td>
+                    <td className="px-2 py-3.5 text-right text-ink">{formatINR(b.expenses)}</td>
+                    <td className={`px-2 py-3.5 text-right ${up ? 'text-green-deep' : 'text-loss'}`}>
+                      {up ? '+' : '−'}
+                      {formatINR(Math.abs(b.profit ?? 0))}
+                    </td>
+                    <td className="px-2 py-3.5 text-right text-ink">{formatINR(b.remainingCash)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

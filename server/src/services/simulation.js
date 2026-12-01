@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getDb } from '../config/firebase.js';
+import { buildPlayReward } from './playRewards.js';
 
 export const SIMULATION_CONFIG = Object.freeze({
   STARTING_MONTH: 1,
@@ -257,7 +258,13 @@ export function calculateScore(state, history = []) {
     disciplineScore = Math.max(0, Math.min(15, savingsHabitPts - penalty));
   }
 
-  const total = Math.max(0, Math.min(100, savingsScore + debtScore + netWorthScore + disciplineScore));
+  // 5. Borrowing has a cost: every month that charged interest takes 2 points (up to 15).
+  const interestMonths = history.filter((entry) => (entry.breakdown?.interestAccrued || 0) > 0).length;
+  const interestPenalty = Math.min(15, interestMonths * 2);
+
+  let total = Math.max(0, Math.min(100, savingsScore + debtScore + netWorthScore + disciplineScore - interestPenalty));
+  // You can't earn an A+ while you still owe money.
+  if (state.debt > 0) total = Math.min(total, 89);
   return total;
 }
 
@@ -517,6 +524,7 @@ export async function stepPersonalSimulation(uid, rawInput) {
     .doc(decision.runId);
 
   let stepOutput = null;
+  let reward = { xpAwarded: 0, newlyEarnedBadges: [] };
 
   await db.runTransaction(async (transaction) => {
     const runSnap = await transaction.get(runRef);
@@ -526,6 +534,8 @@ export async function stepPersonalSimulation(uid, rawInput) {
     }
 
     const runData = runSnap.data();
+    const userRef = db.collection(USERS_COLLECTION).doc(uid);
+    const userSnap = await transaction.get(userRef);
 
     if (runData.uid && runData.uid !== uid) {
       throw new SimulationError('Forbidden: You do not own this simulation run.', 403);
@@ -558,6 +568,16 @@ export async function stepPersonalSimulation(uid, rawInput) {
       history: nextHistory,
       updatedAt: FieldValue.serverTimestamp(),
     });
+
+    reward = buildPlayReward({
+      existing: userSnap.exists ? userSnap.data() || {} : {},
+      kind: 'month',
+      step: stepOutput.monthsCompleted,
+      completed: stepOutput.completed,
+      debtAfter: stepOutput.state.debt,
+      label: 'your year',
+    });
+    transaction.set(userRef, { ...reward.fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
 
   return {
@@ -570,6 +590,8 @@ export async function stepPersonalSimulation(uid, rawInput) {
     grade: stepOutput.grade,
     monthsCompleted: stepOutput.monthsCompleted,
     completed: stepOutput.completed,
+    xpAwarded: reward.xpAwarded,
+    newlyEarnedBadges: reward.newlyEarnedBadges,
   };
 }
 

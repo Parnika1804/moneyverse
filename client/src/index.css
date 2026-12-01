@@ -1,17 +1,87 @@
 @import "tailwindcss";
 
+/* Schibsted Grotesk (SIL Open Font License): one sturdy newspaper grotesque for text and figures,
+   with its own ₹. Open-licensed so it ships with the public repo and the deployed site. */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("./assets/fonts/schibsted-grotesk-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("./assets/fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+
+  /* Ground and surfaces */
+  --color-ground: #e4e3df;
+  --color-canvas: #ffffff;
+  --color-sunken: #ebe9e3;
+  --color-line: #ebe9e4;
+  --color-line-strong: #d9d6cf;
+
+  /* Ink */
+  --color-ink: #16181a;
+  --color-ink-2: #4b4945;
+  --color-muted: #64615a;
+
+  /* Money green: actions, gains */
+  --color-green: #2f7a4c;
+  --color-green-deep: #1f5a37;
+  --color-green-soft: #cfe5cf;
+
+  /* Warm orange: XP, highlights */
+  --color-amber: #f27c1e;
+  --color-amber-deep: #8a3f06;
+  --color-amber-soft: #f9d3b0;
+
+  /* Losses */
+  --color-loss: #a0311a;
+  --color-loss-soft: #f7cfc7;
+  --color-coral: #f4675b;
+  --color-teal: #63cbd8;
+
+  /* Module panels */
+  --color-sage: #c9dcc4;
+  --color-apricot: #f6c79c;
+  --color-lilac: #d6d0ee;
+  --color-lilac-deep: #5a4aa5;
+
+  --radius-canvas: 2rem;
+  --radius-card: 1.5rem;
+  --radius-field: 0.875rem;
+
+  --shadow-card: 0 1px 2px rgb(22 24 26 / 0.04), 0 8px 24px -12px rgb(22 24 26 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(22 24 26 / 0.05), 0 18px 40px -18px rgb(22 24 26 / 0.22);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
   body {
     font-family: var(--font-sans);
-    background-color: #060913;
-    color: #f1f5f9;
+    background-color: var(--color-ground);
+    color: var(--color-ink);
     overflow-x: hidden;
+    font-feature-settings: "ss01";
+    text-rendering: optimizeLegibility;
   }
 
   h1,
@@ -19,20 +89,564 @@
   h3,
   h4 {
     font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--color-green-soft);
+    color: var(--color-green-deep);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-green);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-green);
+    outline-offset: 2px;
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+
+  input[type="range"] {
+    accent-color: var(--color-green);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-.fintech-grid {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
-  background-size: 48px 48px;
+@layer components {
+  /* Numbers: tabular, so columns of rupees line up */
+  .num {
+    /* Proportional figures: in this face the fixed-width comma would gap every rupee amount */
+    font-variant-numeric: lining-nums proportional-nums;
+    letter-spacing: -0.02em;
+  }
+  /* The big rupee figures speak in the display face */
+  .num.font-light,
+  .figure {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-weight: 400;
+  }
+
+  .canvas {
+    background: var(--color-canvas);
+    border-radius: var(--radius-canvas);
+  }
+
+  .card {
+    background: var(--color-canvas);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+  }
+
+  .card-sunken {
+    background: var(--color-sunken);
+    border-radius: 1.125rem;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 999px;
+    font-weight: 500;
+    font-size: 0.9375rem;
+    line-height: 1;
+    height: 3rem;
+    max-width: 100%;
+    padding: 0 1.25rem;
+    transition:
+      background-color 160ms var(--ease-out-expo),
+      color 160ms var(--ease-out-expo),
+      box-shadow 160ms var(--ease-out-expo),
+      transform 160ms var(--ease-out-expo);
+    white-space: nowrap;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-primary {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #2a2d30;
+  }
+
+  .btn-green {
+    background: var(--color-green);
+    color: #fff;
+  }
+  .btn-green:hover:not(:disabled) {
+    background: var(--color-green-deep);
+  }
+
+  .btn-secondary {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--color-sunken);
+  }
+
+  .btn-ghost {
+    color: var(--color-ink-2);
+    padding: 0 0.875rem;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-sunken);
+    color: var(--color-ink);
+  }
+
+  .btn-sm {
+    height: 2.5rem;
+    padding: 0 1rem;
+    font-size: 0.875rem;
+  }
+  /* Soft button that sits on a coloured panel */
+  .btn-on-panel {
+    background: rgb(255 255 255 / 0.72);
+    color: inherit;
+  }
+  .btn-on-panel:hover:not(:disabled) {
+    background: #fff;
+  }
+
+  /* The round arrow chip that ends a primary pill */
+  .chip-arrow {
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--color-ink);
+    margin-right: -0.625rem;
+    transition: transform 200ms var(--ease-out-expo);
+  }
+  .btn:hover .chip-arrow {
+    transform: translateX(2px);
+  }
+
+  .icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    background: var(--color-canvas);
+    color: var(--color-ink-2);
+    box-shadow: inset 0 0 0 1px var(--color-line);
+    transition: background-color 160ms var(--ease-out-expo), color 160ms var(--ease-out-expo);
+  }
+  .icon-btn:hover {
+    background: var(--color-sunken);
+    color: var(--color-ink);
+  }
+
+  .field {
+    width: 100%;
+    background: var(--color-sunken);
+    border: 1px solid transparent;
+    border-radius: var(--radius-field);
+    padding: 0.875rem 1rem;
+    font-size: 0.9375rem;
+    color: var(--color-ink);
+    transition: border-color 160ms, background-color 160ms, box-shadow 160ms;
+  }
+  .field::placeholder {
+    color: #8a8f8a;
+  }
+  .field:hover {
+    border-color: var(--color-line-strong);
+  }
+  .field:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--color-green);
+    box-shadow: 0 0 0 4px var(--color-green-soft);
+  }
+
+  .label {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-ink-2);
+    margin-bottom: 0.5rem;
+  }
+
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: 999px;
+    padding: 0.3125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .tag-green {
+    background: var(--color-green-soft);
+    color: var(--color-green-deep);
+  }
+  .tag-amber {
+    background: var(--color-amber-soft);
+    color: var(--color-amber-deep);
+  }
+  .tag-loss {
+    background: var(--color-loss-soft);
+    color: var(--color-loss);
+  }
+  .tag-neutral {
+    background: var(--color-sunken);
+    color: var(--color-ink-2);
+  }
+
+  /* Segmented control, like the Blocks / List / Table switch */
+  .segmented {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 999px;
+    background: var(--color-sunken);
+  }
+  .segmented > button {
+    border-radius: 999px;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-muted);
+    transition: background-color 160ms, color 160ms, box-shadow 160ms;
+  }
+  .segmented > button:hover {
+    color: var(--color-ink);
+  }
+  .segmented > button[aria-pressed="true"],
+  .segmented > button[aria-selected="true"] {
+    background: #fff;
+    color: var(--color-ink);
+    box-shadow: var(--shadow-card);
+  }
 }
 
-.glass-panel {
-  background: linear-gradient(180deg, rgba(17, 25, 43, 0.86) 0%, rgba(11, 16, 30, 0.92) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  box-shadow:
-    0 24px 60px -24px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+/* Hand-drawn underline under one hero word */
+.swash {
+  position: relative;
+  white-space: nowrap;
 }
+.swash svg {
+  position: absolute;
+  left: -2%;
+  right: -2%;
+  bottom: -0.2em;
+  width: 104%;
+  height: 0.42em;
+  color: var(--color-green);
+  overflow: visible;
+}
+.swash path {
+  stroke-dasharray: 260;
+  stroke-dashoffset: 260;
+  animation: swash-draw 900ms 250ms var(--ease-out-expo) forwards;
+}
+@keyframes swash-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Soft module gradients, like the reference's panel artwork */
+.panel-sage {
+  background:
+    radial-gradient(120% 90% at 85% 10%, #e8f1e3 0%, transparent 55%),
+    radial-gradient(90% 80% at 10% 100%, #9fc39a 0%, transparent 60%),
+    linear-gradient(160deg, #d5e5cf 0%, #b7d1b0 100%);
+}
+.panel-apricot {
+  background:
+    radial-gradient(110% 90% at 80% 0%, #fde9d3 0%, transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, #f0a466 0%, transparent 60%),
+    linear-gradient(160deg, #f9d6b2 0%, #f2b47d 100%);
+}
+.panel-lilac {
+  background:
+    radial-gradient(110% 90% at 80% 0%, #f0edfb 0%, transparent 55%),
+    radial-gradient(90% 80% at 0% 100%, #b2a6e3 0%, transparent 60%),
+    linear-gradient(160deg, #e1dcf5 0%, #c5bcea 100%);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise-in {
+  animation: rise-in 700ms var(--ease-out-expo) both;
+}
+
+/* Event modals: the one authored moment in the simulations */
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+    filter: blur(4px);
+  }
+}
+.modal-backdrop {
+  animation: backdrop-in 240ms var(--ease-out-expo) both;
+}
+.modal-panel {
+  animation: panel-in 420ms 40ms var(--ease-out-expo) both;
+}
+
+/* WebKit scrollbars, themed like the Firefox ones above */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #c4c0b7;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Range slider: filled track in money green, white thumb */
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 1.5rem;
+  background: transparent;
+  cursor: pointer;
+}
+.range:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-green) var(--fill, 0%), var(--color-line-strong) var(--fill, 0%));
+}
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+}
+.range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-green);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--color-line-strong), 0 2px 6px rgb(22 24 26 / 0.18);
+  transition: transform 160ms var(--ease-out-expo), box-shadow 160ms var(--ease-out-expo);
+}
+.range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--color-line-strong), 0 2px 6px rgb(22 24 26 / 0.18);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.08);
+}
+.range:focus-visible {
+  outline: none;
+}
+.range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 1px var(--color-green), 0 0 0 5px var(--color-green-soft);
+}
+.range:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 1px var(--color-green), 0 0 0 5px var(--color-green-soft);
+}
+
+/* ---------- Motion ----------
+   One system: sections rise in on arrival, figures count up, bars fill,
+   lines draw. All exponential ease-out from an already-visible layout,
+   and all switched off by prefers-reduced-motion (see base layer). */
+
+@keyframes fill-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes draw-line {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Page arrival: each top-level block of the routed page rises in turn */
+.page-enter > * > *:not(.modal-backdrop) {
+  animation: rise-in 640ms var(--ease-out-expo) both;
+}
+.page-enter > * > *:nth-child(2) { animation-delay: 70ms; }
+.page-enter > * > *:nth-child(3) { animation-delay: 140ms; }
+.page-enter > * > *:nth-child(4) { animation-delay: 210ms; }
+.page-enter > * > *:nth-child(5) { animation-delay: 280ms; }
+.page-enter > * > *:nth-child(n + 6) { animation-delay: 340ms; }
+
+/* Progress bars and segment strips fill from the left */
+.fill-x {
+  transform-origin: left center;
+  animation: fill-x 900ms 200ms var(--ease-out-expo) both;
+}
+
+/* Chart lines draw themselves (pair with pathLength="1") */
+.draw-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 1400ms 250ms var(--ease-out-expo) forwards;
+}
+
+/* Scroll reveal on the landing page */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 700ms var(--ease-out-expo),
+    transform 900ms var(--ease-out-expo);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  .draw-line {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Cards that are links lift a little on hover */
+.lift {
+  transition:
+    transform 300ms var(--ease-out-expo),
+    box-shadow 300ms var(--ease-out-expo);
+}
+.lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift);
+}
+
+
+/* Bars that grow up from their baseline */
+@keyframes fill-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+.fill-y {
+  transform-origin: bottom center;
+  animation: fill-y 1000ms var(--ease-out-expo) both;
+}
+
+/* The highlighter pass under one hero word */
+@keyframes highlight-pass {
+  from {
+    transform: scaleX(0);
+  }
+}
+.highlight-pass {
+  transform-origin: left center;
+  animation: highlight-pass 900ms 350ms var(--ease-out-expo) both;
+}
+
+/* Open sections: secondary content sits on the page, separated by space, not boxed or ruled */
+.open-section {
+  padding: 1.5rem 0.25rem 0;
+}
+@media (min-width: 640px) {
+  .open-section {
+    padding: 2rem 0.5rem 0;
+  }
+}
+
+/* Bars that grow by height, so anything stacked on top rides up with them */
+@keyframes grow-h {
+  from {
+    height: 0;
+  }
+}
+.grow-h {
+  animation: grow-h 900ms var(--ease-out-expo) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .grow-h {
+    animation: none;
+  }
+}
+
+
+
+/* ?still: everything at its final frame, for static screenshots */
+.still *,
+.still *::before,
+.still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.still .draw-line {
+  stroke-dashoffset: 0 !important;
+}
+
+

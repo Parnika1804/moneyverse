@@ -7,24 +7,20 @@ import {
   BookOpen,
   Briefcase,
   CheckCircle2,
-  Clock,
   CreditCard,
-  Info,
   Landmark,
   Lightbulb,
   Loader2,
   Receipt,
-  RefreshCw,
   RotateCcw,
-  ShieldCheck,
   Sparkles,
   TrendingUp,
   Trophy,
   Wallet,
   XCircle,
-  Zap,
 } from 'lucide-react';
 import { fetchLessons, fetchProfile, submitLessonQuiz } from '../lib/api';
+import Silk from '../components/Silk';
 import LeaderboardCard from '../components/learning/LeaderboardCard';
 
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'];
@@ -42,8 +38,150 @@ function extractApiError(err, fallback) {
   return err?.response?.data?.error || err?.message || fallback;
 }
 
+/** Split a lesson paragraph into its sentences, so each idea gets its own line. */
+function sentencesOf(text = '') {
+  return text
+    .split(/(?<=[.!?])\s+(?=[A-Z₹])/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+}
+
+const RUPEES = /(₹\s?\d[\d,]*(?:\.\d+)?)/g;
+
+/** Text with every rupee amount set in figures, so the numbers stand out of the sentence. */
+function RupeeText({ text, className = 'text-green-deep' }) {
+  return text.split(RUPEES).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className={`num font-medium ${className}`}>
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** A thin bar under the top of the window that fills as you read down the lesson. */
+function ReadingProgress() {
+  const [p, setP] = useState(0);
+  useEffect(() => {
+    const on = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setP(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+    };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    window.addEventListener('resize', on);
+    return () => {
+      window.removeEventListener('scroll', on);
+      window.removeEventListener('resize', on);
+    };
+  }, []);
+  return (
+    <div className="fixed inset-x-0 top-0 z-40 h-1 bg-transparent" aria-hidden="true">
+      <div className="h-full origin-left bg-lilac-deep" style={{ transform: `scaleX(${p})` }} />
+    </div>
+  );
+}
+
+/**
+ * The six lessons as chapters side by side. One is open (the next one, by default);
+ * the rest stand as narrow spines with their title running up the side. Mastered
+ * chapters turn sage, the open one is lilac.
+ */
+function Chapters({ lessons, mastered, nextId, onOpen }) {
+  const [openId, setOpenId] = useState(nextId);
+  useEffect(() => setOpenId(nextId), [nextId]);
+
+  return (
+    <ol className="flex flex-col gap-2 lg:h-[34rem] lg:flex-row" aria-label="Your lessons">
+      {lessons.map((lesson, i) => {
+        const Icon = LESSON_ICON_MAP[lesson.id] || BookOpen;
+        const done = mastered(lesson);
+        const open = lesson.id === openId;
+        const best = lesson.progress?.bestScore ?? 0;
+        const total = lesson.progress?.totalQuestions ?? lesson.questions?.length ?? 3;
+        const surface = open
+          ? 'panel-lilac text-[#2f2563]'
+          : done
+            ? 'bg-[#cfe5cf] text-[#20402a] hover:bg-[#c3dec3]'
+            : 'bg-white text-ink hover:bg-[#faf9f6]';
+        return (
+          <li
+            key={lesson.id}
+            className={`relative isolate overflow-hidden rounded-[1.75rem] transition-[flex-grow,background-color] duration-500 ease-[var(--ease-out-expo)] ${surface} ${
+              open ? 'lg:flex-[5]' : 'lg:flex-[1]'
+            } lg:min-w-0`}
+          >
+            {open && <Silk tone="lilac" seed={(i + 3) * 5} strands={80} fold={1.4} className="absolute inset-0 -z-10 h-full w-full opacity-75" />}
+            {open ? (
+              <div className="flex h-full flex-col p-6 sm:p-8">
+                <div className="flex items-start justify-between gap-4">
+                  <span className="figure text-[3.5rem] leading-[0.85] tracking-[-0.04em]">{i + 1}</span>
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-white/75">
+                    {done ? <CheckCircle2 className="h-5 w-5 text-green-deep" /> : <Icon className="h-5 w-5" />}
+                  </span>
+                </div>
+                <h2 className="mt-6 max-w-[16ch] text-[2.25rem] font-normal leading-[1.02] tracking-[-0.035em] sm:text-[2.75rem]">{lesson.title}</h2>
+                <p className="mt-3 max-w-[48ch] text-[1rem] leading-relaxed">{lesson.description}</p>
+                <p className="num mt-4 text-[0.9375rem]">
+                  {`${lesson.estimatedMinutes} min · ${lesson.difficulty} · `}
+                  <span className="text-amber-deep">{`${lesson.progress?.xpAwarded ?? 0}/${lesson.maxXp} XP`}</span>
+                </p>
+
+                {Array.isArray(lesson.questions) && lesson.questions.length > 0 && (
+                  <ol className="mt-6 space-y-2.5 lg:max-w-[54ch]" aria-label={`Quiz, ${best} of ${total} right so far`}>
+                    {lesson.questions.slice(0, 3).map((q, k) => (
+                      <li key={q.id || k} className="flex items-start gap-3 text-[0.9375rem] leading-snug">
+                        <span
+                          className={`num mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full text-[0.75rem] ${
+                            k < best ? 'bg-amber text-ink' : 'bg-white/80'
+                          }`}
+                          aria-label={k < best ? 'answered right' : 'not yet'}
+                        >
+                          {k < best ? <CheckCircle2 className="h-3.5 w-3.5" /> : k + 1}
+                        </span>
+                        <span className="line-clamp-2">{q.question}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+
+                <div className="mt-8 lg:mt-auto lg:pt-6">
+                  <button type="button" onClick={() => onOpen(lesson)} className="btn btn-primary pr-5">
+                    {done ? 'Read it again' : best > 0 ? 'Finish this lesson' : 'Start lesson'}
+                    <span className="chip-arrow">
+                      <ArrowRight className="h-4 w-4" />
+                    </span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setOpenId(lesson.id)}
+                aria-expanded="false"
+                aria-label={`${lesson.title}${done ? ', mastered' : ''}. Show this lesson`}
+                className="flex h-full w-full items-center gap-4 px-5 py-4 text-left lg:flex-col lg:items-start lg:justify-between lg:px-0 lg:py-6"
+              >
+                <span className="figure text-[1.75rem] leading-none tracking-[-0.03em] lg:self-center">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-[1.0625rem] lg:hidden">{lesson.title}</span>
+                <span className="hidden whitespace-nowrap text-[1.0625rem] [writing-mode:vertical-rl] lg:inline-block lg:rotate-180 lg:self-center">
+                  {lesson.title}
+                </span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/70 lg:self-center" aria-hidden="true">
+                  {done ? <CheckCircle2 className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+                </span>
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function LearningHubPage() {
-  const [activeTab, setActiveTab] = useState('lessons'); // 'lessons' | 'leaderboard'
   const [lessons, setLessons] = useState([]);
   const [contentSource, setContentSource] = useState('');
   const [loading, setLoading] = useState(true);
@@ -80,7 +218,7 @@ export default function LearningHubPage() {
         setUserLevel(profileData.profile.level);
       }
     } catch (err) {
-      setError(extractApiError(err, 'Unable to load Learning Hub lessons.'));
+      setError(extractApiError(err, 'We couldn’t load the lessons. Check your connection and refresh.'));
     } finally {
       setLoading(false);
     }
@@ -99,7 +237,7 @@ export default function LearningHubPage() {
     setSelectedAnswers(new Array(lesson.questions.length).fill(null));
     setSubmitError('');
     setQuizResponse(null);
-    setActiveTab('lessons');
+    window.scrollTo({ top: 0 });
   }
 
   function closeLesson() {
@@ -184,292 +322,242 @@ export default function LearningHubPage() {
       selectedAnswers.every((ans) => ans !== null && ans !== undefined);
 
     return (
-      <div className="mx-auto max-w-4xl space-y-6">
-        {/* Top Navigation Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={closeLesson}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-          >
+      <div className="mx-auto max-w-[52rem] space-y-6">
+        <ReadingProgress />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+          <button type="button" onClick={closeLesson} className="btn btn-ghost -ml-3">
             <ArrowLeft className="h-4 w-4" />
-            All Lessons
+            All lessons
           </button>
-
-          <div className="flex items-center gap-2.5">
-            {userXp !== null && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-3 py-1 font-mono text-xs font-semibold text-amber-200">
-                <Zap className="h-3.5 w-3.5" />
-                {userXp.toLocaleString('en-IN')} XP · Lv {userLevel ?? 1}
-              </span>
-            )}
-            {activeLesson.progress?.completed && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/12 px-3 py-1 text-xs font-semibold text-emerald-200">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Completed
-              </span>
-            )}
-          </div>
+          <ol className="flex items-center gap-1.5" aria-label={`Lesson ${currentIndex + 1} of ${lessons.length}`}>
+            {lessons.map((l, i) => (
+              <li
+                key={l.id}
+                className={`h-1.5 rounded-full transition-all ${
+                  i === currentIndex ? 'w-8 bg-lilac-deep' : (l.progress?.bestScore ?? 0) >= (l.progress?.totalQuestions ?? l.questions?.length ?? 3) ? 'w-3 bg-green' : 'w-3 bg-ink/15'
+                }`}
+                title={l.title}
+              />
+            ))}
+            <span className="num ml-2 text-[0.875rem] text-muted">
+              {currentIndex + 1} of {lessons.length}
+            </span>
+          </ol>
         </div>
 
-        {/* Lesson Header & Beginner Explanation */}
-        <article className="glass-panel rounded-3xl p-6 sm:p-8">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-              <LessonIcon className="h-3.5 w-3.5" />
-              {activeLesson.category}
+        {/* Title block in the lessons colour */}
+        <header className="panel-lilac relative isolate overflow-hidden rounded-[2rem] px-6 py-8 text-[#2f2563] sm:px-10 sm:py-10">
+          <Silk tone="lilac" seed={(currentIndex + 3) * 3} strands={90} fold={1.4} className="absolute inset-0 -z-10 h-full w-full opacity-80" />
+          <h1 className="text-[2.5rem] font-medium leading-[1.02] tracking-[-0.04em] sm:text-[3.5rem]">{activeLesson.title}</h1>
+          <p className="mt-4 max-w-[52ch] text-[1.125rem] leading-relaxed">{activeLesson.description}</p>
+          <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
+            <span className="flex flex-wrap items-center gap-x-2 text-[0.9375rem]">
+              <LessonIcon className="h-4 w-4" />
+              <span className="num">{`${activeLesson.category} · ${activeLesson.difficulty} · ${activeLesson.estimatedMinutes} min`}</span>
             </span>
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs text-slate-300">
-              {activeLesson.difficulty}
+            <span className="num rounded-full bg-white/75 px-3.5 py-1.5 text-[0.875rem] text-amber-deep">
+              {activeLesson.progress?.xpAwarded ?? 0} / {activeLesson.maxXp} XP
             </span>
-            <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-              <Clock className="h-3.5 w-3.5" />
-              {activeLesson.estimatedMinutes} min read
-            </span>
+            {(activeLesson.progress?.bestScore ?? 0) >= (activeLesson.progress?.totalQuestions ?? activeLesson.questions?.length ?? 3) && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/75 px-3.5 py-1.5 text-[0.875rem] text-green-deep">
+                <CheckCircle2 className="h-4 w-4" /> Mastered
+              </span>
+            )}
           </div>
+        </header>
 
-          <h1 className="mt-4 font-display text-2xl font-extrabold text-white sm:text-3xl">
-            {activeLesson.title}
-          </h1>
-          <p className="mt-2 text-sm text-slate-300 sm:text-base">{activeLesson.description}</p>
+        {/* The idea, one sentence per step */}
+        <section aria-label="The idea" className="px-1 pt-4 sm:px-4">
+          <ol className="relative space-y-7">
+            {sentencesOf(activeLesson.explanation).map((line, i, all) => (
+              <li key={i} className="grid grid-cols-[1.25rem_1fr] gap-4 sm:gap-6" style={{ animationDelay: `${150 + i * 80}ms` }}>
+                <span className="relative flex flex-col items-center">
+                  <span className="mt-[0.7rem] h-3 w-3 rounded-full bg-lilac-deep" aria-hidden="true" />
+                  {i < all.length - 1 && <span className="-mb-7 mt-2 w-px flex-1 bg-lilac" aria-hidden="true" />}
+                </span>
+                <p className="max-w-[60ch] text-[1.125rem] leading-[1.7] text-ink">
+                  <RupeeText text={line} className="text-ink" />
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
 
-          <div className="mt-6 border-t border-white/8 pt-6">
-            <h2 className="font-display text-sm font-bold uppercase tracking-wider text-emerald-300">
-              Concept Breakdown
-            </h2>
-            <p className="mt-3 text-sm leading-7 text-slate-200">{activeLesson.explanation}</p>
-          </div>
-
-          {/* Practical Indian Rupee Example */}
-          {activeLesson.example && (
-            <div className="mt-6 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] p-5">
-              <div className="flex items-center gap-2 text-sky-200">
-                <Lightbulb className="h-4.5 w-4.5 shrink-0 text-sky-300" />
-                <h3 className="font-display text-sm font-bold">
-                  Real-World Example (₹): {activeLesson.example.title}
-                </h3>
-              </div>
-              <p className="mt-2.5 text-sm leading-relaxed text-slate-200">
-                {activeLesson.example.scenario}
+        {activeLesson.example && (() => {
+          const amounts = (activeLesson.example.scenario.match(RUPEES) || []).slice(0, 4);
+          return (
+            <section aria-labelledby="example-heading" className="rounded-[2rem] bg-green-soft p-6 sm:p-10">
+              <h2 id="example-heading" className="max-w-[30ch] text-[1.5rem] font-medium leading-snug tracking-[-0.025em] text-ink">
+                {activeLesson.example.title}
+              </h2>
+              {amounts.length > 1 && (
+                <ol className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-3" aria-label="The amounts in this example">
+                  {amounts.map((amt, i) => (
+                    <li key={i} className="flex items-center gap-3">
+                      {i > 0 && <ArrowRight className="h-5 w-5 text-green" aria-hidden="true" />}
+                      <span className={`num rounded-[1rem] px-4 py-2.5 text-[1.75rem] font-light tracking-[-0.03em] ${i === amounts.length - 1 ? 'bg-green-deep text-white' : 'bg-white text-ink'}`}>
+                        {amt.replace(/\s/, '')}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <p className="mt-6 max-w-[62ch] text-[1.0625rem] leading-relaxed text-ink-2">
+                <RupeeText text={activeLesson.example.scenario} />
               </p>
               {activeLesson.example.takeaway && (
-                <p className="mt-2.5 border-t border-sky-400/15 pt-2.5 text-xs font-medium text-sky-200">
-                  Key Takeaway: {activeLesson.example.takeaway}
+                <p className="mt-6 max-w-[48ch] text-[1.25rem] font-medium leading-snug tracking-[-0.015em] text-[#20402a]">
+                  {activeLesson.example.takeaway}
                 </p>
               )}
-            </div>
-          )}
-        </article>
+            </section>
+          );
+        })()}
 
-        {/* Backend Graded Quiz Result Banner */}
         {quizResponse && (
-          <section className="glass-panel rounded-3xl border border-emerald-400/30 p-6">
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <section aria-labelledby="result-heading" className="open-section">
+            <div className="flex flex-wrap items-end justify-between gap-6">
               <div>
-                <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-3 py-1 text-xs font-semibold text-emerald-200">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Server-Graded Quiz Result
-                </div>
-                <h2 className="mt-3 font-display text-2xl font-extrabold text-white">
-                  Score: {quizResponse.score} / {quizResponse.totalQuestions} (
-                  {quizResponse.percentage}%)
+                <h2 id="result-heading" className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+                  Your Result
                 </h2>
-                <p className="mt-1 text-xs text-slate-300">
-                  {quizResponse.xpAwarded > 0
-                    ? `You earned +${quizResponse.xpAwarded} XP! Total XP is now ${quizResponse.totalUserXp.toLocaleString('en-IN')} XP (Level ${quizResponse.level}).`
-                    : quizResponse.duplicateAttempt
-                      ? `You already earned XP for these questions earlier. No duplicate XP was added (Total: ${quizResponse.totalUserXp.toLocaleString('en-IN')} XP).`
-                      : `Review the explanations below and retake the quiz to earn XP for correct answers.`}
+                <p className="num mt-2 text-[3.5rem] font-light leading-none tracking-[-0.045em] text-ink">
+                  {quizResponse.score}
+                  <span className="text-muted"> / {quizResponse.totalQuestions}</span>
                 </p>
               </div>
-
-              <div className="flex shrink-0 items-center gap-3">
-                <div className="rounded-2xl border border-amber-400/25 bg-amber-400/10 px-4 py-3 text-center">
-                  <p className="font-mono text-[10px] uppercase text-amber-200">XP Earned</p>
-                  <p className="mt-0.5 font-mono text-xl font-bold text-amber-300">
-                    +{quizResponse.xpAwarded}
-                  </p>
-                </div>
-              </div>
+              <p className="num text-[2rem] font-light tracking-[-0.03em] text-amber-deep">+{quizResponse.xpAwarded} XP</p>
             </div>
+            <p className="mt-4 max-w-[60ch] text-[1rem] text-ink-2">
+              {quizResponse.xpAwarded > 0
+                ? `You’re on ${quizResponse.totalUserXp.toLocaleString('en-IN')} XP, level ${quizResponse.level}.`
+                : quizResponse.duplicateAttempt
+                  ? `You’d already earned the XP for these answers, so your total stays at ${quizResponse.totalUserXp.toLocaleString('en-IN')} XP.`
+                  : 'Read the explanations below, then try again for XP.'}
+            </p>
 
-            {Array.isArray(quizResponse.newlyEarnedBadges) &&
-              quizResponse.newlyEarnedBadges.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-white/8 pt-4">
-                  {quizResponse.newlyEarnedBadges.map((badge) => (
-                    <span
-                      key={badge.name}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/35 bg-amber-400/15 px-3 py-1 text-xs font-semibold text-amber-200"
-                    >
-                      <Award className="h-3.5 w-3.5" />
-                      New Badge: {badge.name}
-                    </span>
-                  ))}
-                </div>
-              )}
+            {Array.isArray(quizResponse.newlyEarnedBadges) && quizResponse.newlyEarnedBadges.length > 0 && (
+              <ul className="mt-5 flex flex-wrap gap-2">
+                {quizResponse.newlyEarnedBadges.map((badge) => (
+                  <li key={badge.name} className="tag tag-amber">
+                    <Award className="h-3.5 w-3.5" />
+                    New badge: {badge.name}
+                  </li>
+                ))}
+              </ul>
+            )}
 
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={handleRetakeQuiz}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Retake Quiz
-              </button>
+            <div className="mt-7 flex flex-wrap gap-3">
               {nextLesson && (
-                <button
-                  type="button"
-                  onClick={() => openLesson(nextLesson)}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300"
-                >
-                  Next Lesson: {nextLesson.title}
-                  <ArrowRight className="h-3.5 w-3.5" />
+                <button type="button" onClick={() => openLesson(nextLesson)} className="btn btn-primary pr-5">
+                  Next: {nextLesson.title}
+                  <span className="chip-arrow">
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
                 </button>
               )}
+              <button type="button" onClick={handleRetakeQuiz} className="btn btn-secondary">
+                <RotateCcw className="h-4 w-4" />
+                Try again
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   closeLesson();
-                  setActiveTab('leaderboard');
+                  // The leaderboard sits under the lesson list; jump there once it has rendered.
+                  requestAnimationFrame(() => document.getElementById('leaderboard')?.scrollIntoView({ behavior: 'smooth' }));
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/10 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/20"
+                className="btn btn-ghost"
               >
-                <Trophy className="h-3.5 w-3.5" />
-                View Leaderboard
+                <Trophy className="h-4 w-4" />
+                Leaderboard
               </button>
             </div>
           </section>
         )}
 
-        {/* 3-Question Interactive Quiz */}
-        <section className="glass-panel rounded-3xl p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-lg font-bold text-white">Knowledge Check Quiz</h2>
-              <p className="text-xs text-slate-400">
-                Answer all 3 multiple-choice questions · Earn up to {activeLesson.maxXp} XP (
-                {activeLesson.xpPerQuestion} XP per correct answer).
-              </p>
-            </div>
-            <span className="font-mono text-xs text-slate-400">
-              Earned: {activeLesson.progress?.xpAwarded ?? 0}/{activeLesson.maxXp} XP
-            </span>
+        <section aria-labelledby="quiz-heading" className="open-section">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="quiz-heading" className="text-[1.5rem] font-medium tracking-[-0.02em] text-ink">
+              Check What You Learned
+            </h2>
+            <p className="num text-[0.9375rem] text-muted">
+              <span className="text-amber-deep">{activeLesson.progress?.xpAwarded ?? 0}</span> / {activeLesson.maxXp} XP
+            </p>
           </div>
 
           {submitError && (
-            <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{submitError}</span>
-            </div>
+            <p role="alert" className="mt-4 flex items-start gap-2.5 text-[0.9375rem] text-loss">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              {submitError}
+            </p>
           )}
 
-          <form onSubmit={handleSubmitQuiz} className="mt-6 space-y-6">
-            {activeLesson.questions.map((question, qIndex) => {
-              const graded = quizResponse?.results?.[qIndex] || null;
-              const chosenIndex = selectedAnswers[qIndex];
+          <form onSubmit={handleSubmitQuiz} className="mt-8">
+            <ol className="space-y-10">
+              {activeLesson.questions.map((question, qIndex) => {
+                const graded = quizResponse?.results?.[qIndex] || null;
+                const chosenIndex = selectedAnswers[qIndex];
 
-              return (
-                <div
-                  key={question.id}
-                  className="rounded-2xl border border-white/10 bg-[#070c18]/80 p-5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="text-sm font-semibold text-white">
-                      <span className="mr-2 font-mono text-emerald-300">Q{qIndex + 1}.</span>
-                      {question.question}
-                    </p>
-                    {graded && (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          graded.isCorrect
-                            ? 'bg-emerald-400/15 text-emerald-300'
-                            : 'bg-rose-500/15 text-rose-300'
-                        }`}
-                      >
-                        {graded.isCorrect ? (
-                          <>
-                            <CheckCircle2 className="h-3 w-3" />
-                            Correct
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="h-3 w-3" />
-                            Incorrect
-                          </>
-                        )}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-                    {question.options.map((optionText, optIndex) => {
-                      const isSelected = chosenIndex === optIndex;
-                      const isCorrectOption = graded && graded.correctIndex === optIndex;
-                      const isWrongSelection = graded && isSelected && !graded.isCorrect;
-
-                      let optionStyle =
-                        'border-white/10 bg-white/[0.02] text-slate-200 hover:border-white/25 hover:bg-white/[0.05]';
-                      if (isCorrectOption) {
-                        optionStyle =
-                          'border-emerald-400/60 bg-emerald-400/15 text-emerald-100';
-                      } else if (isWrongSelection) {
-                        optionStyle = 'border-rose-400/60 bg-rose-500/15 text-rose-100';
-                      } else if (isSelected) {
-                        optionStyle = 'border-sky-400/60 bg-sky-400/15 text-white';
-                      }
-
-                      return (
-                        <button
-                          key={`${question.id}-${optIndex}`}
-                          type="button"
-                          disabled={submitting || Boolean(quizResponse)}
-                          onClick={() => handleSelectOption(qIndex, optIndex)}
-                          className={`flex items-start gap-3 rounded-xl border p-3.5 text-left text-xs transition disabled:cursor-default ${optionStyle}`}
-                        >
-                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-current/30 font-mono text-[11px] font-bold">
-                            {OPTION_LETTERS[optIndex]}
-                          </span>
-                          <span className="leading-relaxed">{optionText}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {graded && (
-                    <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/8 bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300">
-                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
-                      <span>
-                        <strong className="text-white">Explanation:</strong> {graded.explanation}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                return (
+                  <li key={question.id}>
+                    <fieldset>
+                      <legend className="flex items-start gap-4 text-[1.125rem] font-medium leading-snug text-ink">
+                        <span className="num text-muted">{qIndex + 1}</span>
+                        <span>{question.question}</span>
+                      </legend>
+                      <div className="mt-4 space-y-2 pl-8">
+                        {question.options.map((optionText, optIndex) => {
+                          const isSelected = chosenIndex === optIndex;
+                          const isCorrectOption = graded && graded.correctIndex === optIndex;
+                          const isWrongSelection = graded && isSelected && !graded.isCorrect;
+                          const tone = isCorrectOption
+                            ? 'border-green bg-green-soft text-green-deep'
+                            : isWrongSelection
+                              ? 'border-loss bg-loss-soft text-loss'
+                              : isSelected
+                                ? 'border-ink bg-white text-ink'
+                                : 'border-line bg-white text-ink hover:border-line-strong';
+                          return (
+                            <button
+                              key={`${question.id}-${optIndex}`}
+                              type="button"
+                              role="radio"
+                              aria-checked={isSelected}
+                              disabled={submitting || Boolean(quizResponse)}
+                              onClick={() => handleSelectOption(qIndex, optIndex)}
+                              className={`flex w-full items-center gap-3.5 rounded-[1rem] border px-4 py-3.5 text-left text-[1rem] transition-colors disabled:cursor-default ${tone}`}
+                            >
+                              <span
+                                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
+                                  isSelected || isCorrectOption ? 'border-current' : 'border-line-strong'
+                                }`}
+                                aria-hidden="true"
+                              >
+                                {(isSelected || isCorrectOption) && <span className="h-2 w-2 rounded-full bg-current" />}
+                              </span>
+                              <span className="leading-snug">{optionText}</span>
+                              {isCorrectOption && <CheckCircle2 className="ml-auto h-4 w-4 shrink-0" aria-label="Right answer" />}
+                              {isWrongSelection && <XCircle className="ml-auto h-4 w-4 shrink-0" aria-label="Your answer" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {graded && <p className="mt-3 max-w-[62ch] pl-8 text-[0.9375rem] leading-relaxed text-ink-2">{graded.explanation}</p>}
+                    </fieldset>
+                  </li>
+                );
+              })}
+            </ol>
 
             {!quizResponse && (
-              <div className="flex flex-col items-stretch justify-between gap-3 border-t border-white/8 pt-5 sm:flex-row sm:items-center">
-                <p className="text-xs text-slate-400">
-                  Answers are graded securely on the backend. XP is awarded only for newly mastered
-                  questions.
-                </p>
-                <button
-                  type="submit"
-                  disabled={submitting || !allAnswered}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Grading Quiz...
-                    </>
-                  ) : (
-                    <>
-                      Submit Quiz Answers
-                      <ArrowRight className="h-4 w-4" />
-                    </>
-                  )}
+              <div className="mt-10 flex flex-col-reverse items-stretch gap-3 pt-6 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[0.9375rem] text-muted">25 XP for each new right answer.</p>
+                <button type="submit" disabled={submitting || !allAnswered} className="btn btn-primary pr-5">
+                  {submitting ? 'Checking…' : 'Check my answers'}
+                  <span className="chip-arrow">
+                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                  </span>
                 </button>
               </div>
             )}
@@ -483,209 +571,47 @@ export default function LearningHubPage() {
   // LEARNING HUB OVERVIEW + LEADERBOARD TABS
   // ==========================================
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Hero Banner */}
-      <section className="glass-panel relative overflow-hidden rounded-3xl p-6 sm:p-8">
-        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-500/14 blur-[110px]" />
+    <div className="space-y-4">
+      {/* Lessons: "up next" black card + lesson list + leaderboard */}
+      <h1 className="sr-only">Lessons</h1>
 
-        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-1 text-xs font-semibold text-emerald-300">
-              <BookOpen className="h-3.5 w-3.5" />
-              MoneyVerse Learning Hub
-            </div>
-            <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              Learn Practical Finance. Earn XP. Climb the Leaderboard.
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-300 sm:text-base">
-              Explore six bite-sized financial literacy lessons tailored to Indian Rupees (₹), test
-              your mastery with backend-graded MCQs, and unlock XP and badges.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3 lg:w-96">
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-3.5">
-              <p className="text-[11px] text-slate-400">Progress</p>
-              <p className="mt-1 font-mono text-xl font-bold text-emerald-300">
-                {completedLessonsCount}/{lessons.length || 6}
-              </p>
-              <p className="text-[10px] text-slate-500">Lessons done</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-3.5">
-              <p className="text-[11px] text-slate-400">Total XP</p>
-              <p className="mt-1 font-mono text-xl font-bold text-amber-300">
-                {userXp !== null ? userXp.toLocaleString('en-IN') : '—'}
-              </p>
-              <p className="text-[10px] text-slate-500">Server synced</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-3.5">
-              <p className="text-[11px] text-slate-400">Level</p>
-              <p className="mt-1 font-mono text-xl font-bold text-indigo-300">
-                {userLevel !== null ? `Lv ${userLevel}` : '—'}
-              </p>
-              <p className="text-[10px] text-slate-500">Current tier</p>
-            </div>
-          </div>
+      {error && (
+        <div role="alert" className="flex items-start gap-2.5 rounded-[1.25rem] bg-loss-soft p-4 text-[0.9375rem] text-loss">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
-      </section>
+      )}
 
-      {/* Tab Switcher + Refresh */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-2xl border border-white/10 bg-[#080d1a] p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('lessons')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'lessons'
-                ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Lessons ({lessons.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('leaderboard')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'leaderboard'
-                ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            <Trophy className="h-3.5 w-3.5" />
-            Leaderboard (Top 10)
-          </button>
+      {loading ? (
+        <div className="flex items-center justify-center gap-2.5 rounded-[1.75rem] bg-canvas py-16 text-[0.9375rem] text-muted">
+          <Loader2 className="h-5 w-5 animate-spin text-amber" /> Loading lessons…
         </div>
-
-        <div className="flex items-center gap-2.5">
-          {contentSource && (
-            <span className="hidden rounded-full border border-white/8 bg-white/[0.03] px-3 py-1 font-mono text-[11px] text-slate-400 sm:inline-flex">
-              Source: {contentSource === 'gcs' ? 'Cloud Storage' : 'Local Fallback'}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              loadLearningHub();
-              setLeaderboardRefreshKey((prev) => prev + 1);
-            }}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+      ) : lessons.length === 0 ? (
+        <div className="rounded-[1.75rem] bg-canvas p-10 text-[0.9375rem] text-muted">
+          No lessons came back. Check your connection and refresh.
         </div>
-      </div>
-
-      {/* Lessons Tab */}
-      {activeTab === 'lessons' ? (
-        <>
-          {error && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {loading ? (
-            <div className="glass-panel flex items-center justify-center rounded-3xl py-16 text-sm text-slate-400">
-              <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-emerald-400" />
-              Loading financial literacy lessons...
-            </div>
-          ) : lessons.length === 0 ? (
-            <div className="glass-panel rounded-3xl p-10 text-center">
-              <BookOpen className="mx-auto h-8 w-8 text-slate-500" />
-              <p className="mt-3 text-sm font-semibold text-slate-200">No lessons available</p>
-              <p className="mt-1 text-xs text-slate-400">
-                Try refreshing or verify the backend content endpoint.
-              </p>
-            </div>
-          ) : (
-            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {lessons.map((lesson) => {
-                const Icon = LESSON_ICON_MAP[lesson.id] || BookOpen;
-                const progress = lesson.progress || {};
-                const isCompleted = Boolean(progress.completed);
-
-                return (
-                  <div
-                    key={lesson.id}
-                    className={`glass-panel flex flex-col justify-between rounded-3xl p-6 transition hover:-translate-y-0.5 ${
-                      isCompleted ? 'border-emerald-400/25' : 'hover:border-white/25'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-emerald-400/20 bg-emerald-400/12 text-emerald-300">
-                          <Icon className="h-5 w-5" />
-                        </div>
-                        {isCompleted ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Completed
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
-                            <Sparkles className="h-3 w-3" />
-                            +{lesson.maxXp} XP
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="mt-4 font-mono text-[11px] uppercase tracking-wider text-slate-400">
-                        {lesson.category} · {lesson.difficulty}
-                      </p>
-                      <h2 className="mt-1 font-display text-xl font-bold text-white">
-                        {lesson.title}
-                      </h2>
-                      <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                        {lesson.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-5 border-t border-white/8 pt-4">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
-                        <span>
-                          Best Score:{' '}
-                          <strong className="font-mono text-white">
-                            {progress.bestScore ?? 0}/{progress.totalQuestions ?? 3}
-                          </strong>
-                        </span>
-                        <span>
-                          XP:{' '}
-                          <strong className="font-mono text-emerald-300">
-                            {progress.xpAwarded ?? 0}/{lesson.maxXp}
-                          </strong>
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => openLesson(lesson)}
-                        className={`mt-3.5 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
-                          isCompleted
-                            ? 'border border-emerald-400/30 bg-emerald-400/12 text-emerald-200 hover:bg-emerald-400/20'
-                            : 'bg-emerald-400 text-slate-950 shadow-md shadow-emerald-500/15 hover:bg-emerald-300'
-                        }`}
-                      >
-                        {isCompleted ? 'Review Lesson & Quiz' : 'Start Lesson & Quiz'}
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </>
       ) : (
-        <LeaderboardCard
-          refreshKey={leaderboardRefreshKey}
-          title="MoneyVerse Global Leaderboard"
-          subtitle="Top 10 learners ranked by server-verified XP across all lessons."
-        />
+        (() => {
+          const mastered = (l) => (l.progress?.bestScore ?? 0) >= (l.progress?.totalQuestions ?? l.questions?.length ?? 3);
+          const next = lessons.find((l) => !mastered(l)) || lessons[0];
+          return (
+            <div className="space-y-10">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-1">
+                <h2 className="text-[1.25rem] font-medium tracking-[-0.02em]">
+                  {lessons.filter(mastered).length} of {lessons.length} Lessons Mastered
+                </h2>
+                <p className="text-[0.9375rem] text-muted">25 XP for each new right answer</p>
+              </div>
+              <div className="-mt-6">
+                <Chapters lessons={lessons} mastered={mastered} nextId={next.id} onOpen={openLesson} />
+              </div>
+
+            <div id="leaderboard" className="scroll-mt-6">
+              <LeaderboardCard refreshKey={leaderboardRefreshKey} title="Leaderboard" subtitle="Top 10 by XP" plain />
+            </div>
+            </div>
+          );
+        })()
       )}
     </div>
   );

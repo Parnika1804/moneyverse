@@ -107,9 +107,8 @@ export function createGroqAdapter({
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-      let completion;
-      try {
-        completion = await client.chat.completions.create(
+      const request = () =>
+        client.chat.completions.create(
           {
             model,
             messages,
@@ -119,6 +118,17 @@ export function createGroqAdapter({
           },
           { signal: controller.signal },
         );
+
+      let completion;
+      try {
+        try {
+          completion = await request();
+        } catch (error) {
+          // Groq's JSON mode occasionally rejects a generation; one fresh attempt usually succeeds.
+          const code = error?.error?.error?.code || error?.error?.code || error?.code;
+          if (code !== 'json_validate_failed') throw error;
+          completion = await request();
+        }
       } catch (error) {
         throw mapGroqError(error);
       } finally {
@@ -140,7 +150,7 @@ export function createGroqAdapter({
       }
 
       try {
-        const advisory = validateAdvisoryOutput(section, parsed);
+        const advisory = indianNumbers(validateAdvisoryOutput(section, parsed));
         return {
           ...advisory,
           model: completion?.model || model,
@@ -154,6 +164,25 @@ export function createGroqAdapter({
       }
     },
   };
+}
+
+/** "₹158593" or "₹158,593" -> "₹1,58,593": Indian digit grouping for every rupee amount. */
+function groupIndian(digits) {
+  if (digits.length <= 3) return digits;
+  const last3 = digits.slice(-3);
+  const rest = digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+  return `${rest},${last3}`;
+}
+
+function indianNumbers(value) {
+  if (typeof value === 'string') {
+    return value.replace(/₹\s?(\d(?:[\d,]*\d)?)(\.\d+)?/g, (_, whole, decimals = '') => `₹${groupIndian(whole.replace(/,/g, ''))}${decimals}`);
+  }
+  if (Array.isArray(value)) return value.map(indianNumbers);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, indianNumbers(v)]));
+  }
+  return value;
 }
 
 /**

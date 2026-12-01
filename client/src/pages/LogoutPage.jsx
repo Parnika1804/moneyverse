@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Coins, Loader2, LogIn } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import AuthShell, { FormError } from '../components/AuthShell';
 
 export default function LogoutPage() {
+  useEffect(() => {
+    document.title = 'Signed out · MoneyVerse';
+  }, []);
   const { logout } = useAuth();
   const [status, setStatus] = useState('signing-out');
   const [error, setError] = useState('');
@@ -16,66 +20,39 @@ export default function LogoutPage() {
       })
       .catch((err) => {
         if (active) {
-          setError(err?.message || 'Could not complete sign out.');
+          setError(err?.message || 'We couldn’t sign you out. Try again in a moment.');
           setStatus('error');
         }
       });
-
     return () => {
       active = false;
     };
   }, [logout]);
 
+  const title =
+    status === 'signing-out' ? 'Signing You Out…' : status === 'error' ? 'That Didn’t Work' : 'You’re Signed Out';
+
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#060913] px-4 py-12 text-slate-100">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="fintech-grid absolute inset-0 opacity-50" />
-      </div>
-
-      <div className="glass-panel relative z-10 w-full max-w-md rounded-3xl p-8 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-400/12 text-emerald-300">
-          {status === 'signing-out' ? (
-            <Loader2 className="h-6 w-6 animate-spin" />
-          ) : (
-            <CheckCircle2 className="h-6 w-6" />
-          )}
-        </div>
-
-        <h1 className="mt-5 font-display text-2xl font-bold text-white">
-          {status === 'signing-out'
-            ? 'Signing you out...'
-            : status === 'error'
-              ? 'Sign out issue'
-              : 'You have been signed out'}
-        </h1>
-
-        <p className="mt-2 text-sm text-slate-400">
-          {status === 'signing-out'
-            ? 'Closing your Firebase session securely.'
-            : status === 'error'
-              ? error
-              : 'Your MoneyVerse progress is safely saved in Firestore.'}
+    <AuthShell title={title} stamp={status === 'signed-out' ? 'Saved' : null} subtitle={status === 'signed-out' ? 'Your years and shops are saved for next time.' : undefined}>
+      {status === 'signing-out' && (
+        <p className="flex items-center gap-2.5 text-[1rem] text-ink-2">
+          <Loader2 className="h-4 w-4 animate-spin" /> One moment.
         </p>
-
-        {status !== 'signing-out' && (
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
-            <Link
-              to="/login"
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300"
-            >
-              <LogIn className="h-4 w-4" />
-              Log In Again
-            </Link>
-            <Link
-              to="/"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/[0.08]"
-            >
-              <Coins className="h-4 w-4 text-emerald-400" />
-              Home
-            </Link>
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+      {status === 'error' && <FormError>{error}</FormError>}
+      {status !== 'signing-out' && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <Link to="/login" className="btn btn-primary pr-5">
+            Log in again
+            <span className="chip-arrow">
+              <ArrowRight className="h-4 w-4" />
+            </span>
+          </Link>
+          <Link to="/" className="btn btn-ghost">
+            Back to home
+          </Link>
+        </div>
+      )}
+    </AuthShell>
   );
 }

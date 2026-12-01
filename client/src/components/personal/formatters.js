@@ -20,6 +20,12 @@ export function formatINR(value) {
   return inrFormatter.format(value);
 }
 
+/** Server event titles arrive in Title Case; the UI speaks in sentence case. */
+export function sentence(text = '') {
+  if (!text) return text;
+  return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+}
+
 export function formatDateTime(isoString) {
   if (!isoString) return 'Just now';
   const date = new Date(isoString);
@@ -35,44 +41,44 @@ export function formatDateTime(isoString) {
 
 export const EVENT_META = {
   medical_emergency: {
-    label: 'Medical Emergency',
+    label: 'Medical bill',
     icon: HeartPulse,
-    badgeClass: 'border-rose-400/30 bg-rose-500/15 text-rose-200',
-    iconWrapClass: 'bg-rose-500/15 text-rose-300 border-rose-400/25',
+    badgeClass: 'border-loss/20 bg-loss-soft text-loss',
+    iconWrapClass: 'border-loss/15 bg-loss-soft text-loss',
   },
   inflation: {
-    label: 'Inflation Spike',
+    label: 'Prices went up',
     icon: TrendingUp,
-    badgeClass: 'border-amber-400/30 bg-amber-500/15 text-amber-200',
-    iconWrapClass: 'bg-amber-500/15 text-amber-300 border-amber-400/25',
+    badgeClass: 'border-loss/20 bg-loss-soft text-loss',
+    iconWrapClass: 'border-loss/15 bg-loss-soft text-loss',
   },
   rent_increase: {
-    label: 'Rent Increase',
+    label: 'Rent went up',
     icon: Home,
-    badgeClass: 'border-orange-400/30 bg-orange-500/15 text-orange-200',
-    iconWrapClass: 'bg-orange-500/15 text-orange-300 border-orange-400/25',
+    badgeClass: 'border-loss/20 bg-loss-soft text-loss',
+    iconWrapClass: 'border-loss/15 bg-loss-soft text-loss',
   },
   bonus: {
-    label: 'Work Bonus',
+    label: 'Bonus',
     icon: Gift,
-    badgeClass: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200',
-    iconWrapClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25',
+    badgeClass: 'border-green/20 bg-green-soft text-green-deep',
+    iconWrapClass: 'border-green/20 bg-green-soft text-green',
   },
   additional_income: {
-    label: 'Additional Income',
+    label: 'Side income',
     icon: Briefcase,
-    badgeClass: 'border-sky-400/30 bg-sky-500/15 text-sky-200',
-    iconWrapClass: 'bg-sky-500/15 text-sky-300 border-sky-400/25',
+    badgeClass: 'border-green/20 bg-green-soft text-green-deep',
+    iconWrapClass: 'border-green/20 bg-green-soft text-green',
   },
 };
 
 export function getEventMeta(type) {
   return (
     EVENT_META[type] || {
-      label: 'Monthly Event',
+      label: 'This month',
       icon: Sparkles,
-      badgeClass: 'border-indigo-400/30 bg-indigo-500/15 text-indigo-200',
-      iconWrapClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-400/25',
+      badgeClass: 'border-lilac bg-lilac/40 text-lilac-deep',
+      iconWrapClass: 'border-lilac bg-lilac/40 text-lilac-deep',
     }
   );
 }

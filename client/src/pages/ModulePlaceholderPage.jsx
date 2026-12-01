@@ -42,28 +42,28 @@ export default function ModulePlaceholderPage({ moduleKey }) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="glass-panel rounded-3xl p-8 sm:p-10">
-        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+      <div className="bg-canvas rounded-[1.75rem] p-8 sm:p-10">
+        <div className="inline-flex items-center gap-2 rounded-full border border-green/25 bg-green-soft px-3 py-1 text-xs font-semibold text-green">
           <Sparkles className="h-3.5 w-3.5" />
           {meta.badge}
         </div>
 
         <div className="mt-6 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/[0.06] text-emerald-300">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sunken text-green">
             <Icon className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-extrabold text-white">{meta.title}</h1>
-            <p className="text-sm text-slate-400">{meta.subtitle}</p>
+            <h1 className="text-2xl font-medium text-ink">{meta.title}</h1>
+            <p className="text-sm text-muted">{meta.subtitle}</p>
           </div>
         </div>
 
-        <p className="mt-5 text-sm leading-relaxed text-slate-300">{meta.description}</p>
+        <p className="mt-5 text-sm leading-relaxed text-ink-2">{meta.description}</p>
 
         <div className="mt-8">
           <Link
             to="/dashboard"
-            className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.08]"
+            className="inline-flex items-center gap-2 rounded-xl border border-line bg-sunken px-4 py-2.5 text-xs font-semibold text-ink transition hover:bg-[#efeee9]"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to Dashboard

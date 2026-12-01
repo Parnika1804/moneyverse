@@ -1,3 +1,6 @@
+import Silk from '../components/Silk';
+import YearStrip from '../components/personal/YearStrip';
+import { CountINR } from '../components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -12,13 +15,15 @@ import {
   Loader2,
   PiggyBank,
   Play,
-  RefreshCw,
   RotateCcw,
-  ShieldCheck,
-  Sliders,
   Sparkles,
   Trophy,
   Wallet,
+  Stethoscope,
+  TrendingUp,
+  Home,
+  Gift,
+  Briefcase,
 } from 'lucide-react';
 import {
   fetchPersonalHistory,
@@ -41,6 +46,157 @@ function parseNonNegativeInput(rawValue) {
   }
   const num = Number(rawValue);
   return Number.isFinite(num) ? num : NaN;
+}
+
+/**
+ * Every surprise as a range of rupees: costs reach left from ₹0, money in reaches right.
+ * Same scale on both sides, so a clinic bill visibly outweighs a side job.
+ */
+const SURPRISES = [
+  { icon: Stethoscope, title: 'Medical bill', min: 2500, max: 7500, out: true },
+  { icon: Home, title: 'Rent rises', min: 1500, max: 3000, out: true, note: 'every month after' },
+  { icon: TrendingUp, title: 'Prices go up', min: 800, max: 2000, out: true },
+  { icon: Gift, title: 'Bonus', min: 3000, max: 7000 },
+  { icon: Briefcase, title: 'Side income', min: 2000, max: 5500 },
+];
+const SURPRISE_MAX = 8000;
+
+function SurpriseRanges() {
+  const k = (v) => (v < 1000 ? `₹${v}` : `₹${(v / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}k`);
+  return (
+    <div className="mt-6 max-w-[56rem]">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-x-4 pb-3 text-[0.8125rem] text-muted max-sm:hidden">
+        <span className="text-right">← money out</span>
+        <span className="num w-[10.5rem] text-center">₹0</span>
+        <span>money in →</span>
+      </div>
+      <ul className="space-y-2.5">
+        {SURPRISES.map((e, i) => {
+          const Icon = e.icon;
+          const left = (e.min / SURPRISE_MAX) * 100;
+          const width = ((e.max - e.min) / SURPRISE_MAX) * 100;
+          const bar = (
+            <span className="relative block h-9 max-sm:hidden">
+              <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink/[0.05]" aria-hidden="true" />
+              <span
+                className={`absolute inset-y-1 flex items-center rounded-full px-3 text-[0.8125rem] num ${
+                  e.out ? 'justify-start bg-loss-soft text-loss' : 'justify-end bg-green-soft text-green-deep'
+                }`}
+                style={{
+                  [e.out ? 'right' : 'left']: `${left}%`,
+                  width: `${width}%`,
+                  minWidth: '6.5rem',
+                  transformOrigin: e.out ? 'right center' : 'left center',
+                  animationDelay: `${200 + i * 90}ms`,
+                }}
+              >
+                {e.out ? '−' : '+'}
+                {k(e.min)}–{k(e.max)}
+              </span>
+            </span>
+          );
+          return (
+            <li key={e.title} className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-4 max-sm:flex max-sm:justify-between">
+              {e.out ? bar : <span className="max-sm:hidden" />}
+              <span className="flex w-[10.5rem] items-center gap-2.5 rounded-full bg-white px-2 py-1.5 shadow-[0_1px_0_rgb(22_24_26/0.04)]">
+                <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ${e.out ? 'bg-loss-soft text-loss' : 'bg-green-soft text-green-deep'}`}>
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block text-[0.875rem] text-ink">{e.title}</span>
+                  {e.note && <span className="block text-[0.6875rem] text-muted">{e.note}</span>}
+                </span>
+              </span>
+              {e.out ? <span className="max-sm:hidden" /> : bar}
+              <span className={`num text-[0.9375rem] sm:hidden ${e.out ? 'text-loss' : 'text-green-deep'}`}>
+                {e.out ? '−' : '+'}
+                {k(e.min)}–{k(e.max)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The month's plan as a picture: everything you have this month split into what you
+ * put aside, what you spend and what's left as a cushion. Mirrors the server's own
+ * pre-surprise check, so a plan it would refuse shows up here first.
+ */
+function MonthPlan({ state, savingsPercentage, spendingBudget, loanAmount, repayAmount }) {
+  const num = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0);
+  const salary = num(state.monthlyIncome) || 30000;
+  const wallet = num(state.wallet);
+  const loan = num(loanAmount);
+  const have = wallet + salary + loan;
+  const parts = [
+    { key: 'save', label: 'Savings', value: Math.round((salary * savingsPercentage) / 100), tone: 'bg-green' },
+    { key: 'spend', label: 'Spending', value: num(spendingBudget), tone: 'bg-ink' },
+    { key: 'rent', label: 'Rent rise', value: num(state.rentAdjustment), tone: 'bg-loss' },
+    { key: 'repay', label: 'Repayment', value: num(repayAmount), tone: 'bg-[#6b2416]' },
+  ].filter((p) => p.value > 0);
+  const out = parts.reduce((sum, p) => sum + p.value, 0);
+  const left = have - out;
+  const short = left < 0;
+  const scale = Math.max(have, out) || 1;
+
+  return (
+    <div aria-live="polite">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[1rem] font-medium text-ink">Where Month {state.month}’s money goes</p>
+        <p className="num text-[0.875rem] text-muted">{formatINR(have)} to work with</p>
+      </div>
+
+      <div className="mt-4 flex h-12 overflow-hidden rounded-[0.875rem] bg-sunken" role="img" aria-label={`${parts.map((p) => `${p.label} ${formatINR(p.value)}`).join(', ')}; ${short ? `short by ${formatINR(-left)}` : `${formatINR(left)} left`}`}>
+        {parts.map((p) => (
+          <span
+            key={p.key}
+            className={`${p.tone} h-full transition-[width] duration-500 ease-[var(--ease-out-expo)] [&+span]:border-l-2 [&+span]:border-white`}
+            style={{ width: `${(p.value / scale) * 100}%` }}
+          />
+        ))}
+        {!short && (
+          <span
+            className="h-full border-l-2 border-white bg-[repeating-linear-gradient(135deg,#c9dcc4_0_6px,#dbe8d6_6px_12px)] transition-[width] duration-500 ease-[var(--ease-out-expo)]"
+            style={{ width: `${(left / scale) * 100}%` }}
+          />
+        )}
+      </div>
+      {short && (
+        <div className="relative mt-1 h-2">
+          <span
+            className="absolute right-0 top-0 h-full rounded-full bg-loss transition-[width] duration-500"
+            style={{ width: `${(-left / scale) * 100}%` }}
+          />
+        </div>
+      )}
+
+      <ul className="num mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[0.875rem]">
+        {parts.map((p) => (
+          <li key={p.key} className="flex items-center gap-2 text-ink-2">
+            <span className={`h-2.5 w-2.5 rounded-full ${p.tone}`} aria-hidden="true" />
+            {p.label} <span className="text-ink">{formatINR(p.value)}</span>
+          </li>
+        ))}
+        {!short && (
+          <li className="flex items-center gap-2 text-ink-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-sage" aria-hidden="true" />
+            Cushion <span className="text-green-deep">{formatINR(left)}</span>
+          </li>
+        )}
+      </ul>
+
+      {short ? (
+        <p className="mt-3 text-[0.9375rem] text-loss">
+          <span className="num">{formatINR(-left)}</span> more than you have. Save or spend less, or take a loan.
+        </p>
+      ) : left < 3000 ? (
+        <p className="mt-3 text-[0.9375rem] text-ink-2">Thin cushion. A surprise bigger than this comes out of savings.</p>
+      ) : null}
+    </div>
+  );
 }
 
 export default function PersonalFinancePage() {
@@ -75,7 +231,7 @@ export default function PersonalFinancePage() {
       const data = await fetchPersonalHistory();
       setRuns(Array.isArray(data?.runs) ? data.runs : []);
     } catch (err) {
-      setHistoryError(extractApiError(err, 'Unable to load your simulation history.'));
+      setHistoryError(extractApiError(err, 'We couldn’t load your years. Refresh to try again.'));
     } finally {
       setHistoryLoading(false);
     }
@@ -121,7 +277,7 @@ export default function PersonalFinancePage() {
       setViewMode('play');
       setRuns((prev) => [freshRun, ...prev.filter((r) => r.runId !== freshRun.runId)]);
     } catch (err) {
-      setActionError(extractApiError(err, 'Unable to start a new simulation.'));
+      setActionError(extractApiError(err, 'We couldn’t start a new year. Try again in a moment.'));
     } finally {
       setStarting(false);
       startLockRef.current = false;
@@ -144,7 +300,7 @@ export default function PersonalFinancePage() {
       resetDecisionInputs();
       setViewMode(loadedRun.completed ? 'results' : 'play');
     } catch (err) {
-      setActionError(extractApiError(err, 'Unable to load the selected simulation run.'));
+      setActionError(extractApiError(err, 'We couldn’t open that year. Try again in a moment.'));
     } finally {
       setResumingRunId('');
     }
@@ -240,10 +396,10 @@ export default function PersonalFinancePage() {
   // ==========================================
   if (viewMode === 'results' && activeRun) {
     return (
-      <div className="mx-auto max-w-6xl">
+      <div className="">
         {actionError && (
-          <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-loss/25 bg-loss-soft p-4 text-[0.8125rem] text-loss">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
             <span>{actionError}</span>
           </div>
         )}
@@ -262,163 +418,137 @@ export default function PersonalFinancePage() {
   // ==========================================
   if (viewMode === 'play' && activeRun) {
     const state = activeRun.state || {};
+    const lastDecision = (activeRun.history || []).at(-1)?.decision || null;
     const durationMonths = activeRun.durationMonths || state.durationMonths || 12;
     const monthsCompleted = activeRun.monthsCompleted ?? activeRun.history?.length ?? 0;
 
+    const monthsPlayed = activeRun.completed ? durationMonths : Math.max(0, state.month - 1);
     return (
-      <div className="mx-auto max-w-6xl space-y-6">
-        {/* Simulation Top Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <div className="space-y-4">
+        {/* Run header: the reference's black card */}
+        <section className="panel-sage relative isolate overflow-hidden rounded-[1.75rem] p-6 sm:p-8 text-[#20402a]">
+          <Silk tone="sage" seed={4} strands={90} fold={1.4} className="absolute inset-0 -z-10 h-full w-full opacity-85" />
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={handleBackToLobby}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
+              className="btn btn-sm btn-on-panel"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              All Runs
+              <ArrowLeft className="h-4 w-4" />
+              All years
             </button>
+            <div className="flex items-center gap-3">
+              <span className="num text-[0.9375rem]">
+                Score <span className="font-medium">{activeRun.score}</span>/100 · {activeRun.grade}
+              </span>
+              {activeRun.completed && (
+                <button
+                  type="button"
+                  onClick={() => setViewMode('results')}
+                  className="btn btn-sm btn-primary"
+                >
+                  <Trophy className="h-4 w-4" />
+                  See results
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-end">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-400/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-sky-200">
-                  <Calendar className="h-3 w-3" />
-                  Month {state.month} of {durationMonths}
-                </span>
-                {state.rentAdjustment > 0 && (
-                  <span className="rounded-full border border-orange-400/25 bg-orange-400/12 px-2.5 py-0.5 font-mono text-[11px] text-orange-200">
-                    Rent Increase: +{formatINR(state.rentAdjustment)}/mo
-                  </span>
-                )}
-              </div>
-              <h1 className="mt-1 font-display text-xl font-extrabold text-white sm:text-2xl">
-                Personal Finance Simulation
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-2 text-right">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                Health Score
-              </p>
-              <p className="font-mono text-sm font-bold text-emerald-300">
-                {activeRun.score} / 100{' '}
-                <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-xs text-white">
-                  {activeRun.grade}
-                </span>
+              <p className="text-[0.9375rem]">Wallet</p>
+              <p className="num mt-2 text-[3rem] font-light leading-none tracking-[-0.04em] sm:text-[3.75rem]">
+                <CountINR value={state.wallet} />
               </p>
             </div>
-            {activeRun.completed && (
-              <button
-                type="button"
-                onClick={() => setViewMode('results')}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300"
-              >
-                <Trophy className="h-4 w-4" />
-                View Results
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* 4 Core Financial State Cards (Directly from Backend State) */}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="glass-panel rounded-3xl p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-400">Monthly Income</span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-400/12 text-indigo-300">
-                <Banknote className="h-4.5 w-4.5" />
-              </div>
-            </div>
-            <p className="mt-3 font-mono text-2xl font-bold text-white sm:text-3xl">
-              {formatINR(state.monthlyIncome)}
-            </p>
-            <p className="mt-1.5 text-xs text-slate-400">Credited each simulation month</p>
+            <dl className="grid grid-cols-3 gap-4">
+              {[
+                ['Salary', formatINR(state.monthlyIncome), ''],
+                ['Savings', formatINR(state.savings), 'text-green-deep'],
+                ['Debt', formatINR(state.debt), state.debt > 0 ? 'text-loss' : ''],
+              ].map(([k, v, c]) => (
+                <div key={k}>
+                  <dt className="text-[0.875rem]">{k}</dt>
+                  <dd className={`num mt-1 text-[1.375rem] leading-tight ${c}`}>{v}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
-          <div className="glass-panel rounded-3xl p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-400">Available Wallet</span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-400/12 text-sky-300">
-                <Wallet className="h-4.5 w-4.5" />
-              </div>
+          <div className="mt-8">
+            <YearStrip
+              history={activeRun.history || []}
+              total={durationMonths}
+              next={activeRun.completed ? null : state.month}
+            />
+            <div className="num mt-3 flex justify-between text-[0.875rem]">
+              <span>
+                {monthsPlayed} of {durationMonths} months played
+              </span>
+              {state.rentAdjustment > 0 && <span className="text-loss">Rent up {formatINR(state.rentAdjustment)} a month</span>}
             </div>
-            <p className="mt-3 font-mono text-2xl font-bold text-white sm:text-3xl">
-              {formatINR(state.wallet)}
-            </p>
-            <p className="mt-1.5 text-xs text-sky-300">Current cash balance</p>
           </div>
-
-          <div className="glass-panel rounded-3xl p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-400">Savings</span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/12 text-emerald-300">
-                <PiggyBank className="h-4.5 w-4.5" />
-              </div>
-            </div>
-            <p className="mt-3 font-mono text-2xl font-bold text-emerald-300 sm:text-3xl">
-              {formatINR(state.savings)}
-            </p>
-            <p className="mt-1.5 text-xs text-slate-400">Emergency &amp; wealth reserve</p>
-          </div>
-
-          <div className="glass-panel rounded-3xl p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-400">Debt</span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-400/12 text-rose-300">
-                <CreditCard className="h-4.5 w-4.5" />
-              </div>
-            </div>
-            <p className="mt-3 font-mono text-2xl font-bold text-rose-300 sm:text-3xl">
-              {formatINR(state.debt)}
-            </p>
-            <p className="mt-1.5 text-xs text-slate-400">2% monthly interest on balance</p>
-          </div>
-        </div>
+        </section>
 
         {/* Monthly Decisions Form */}
-        <section className="glass-panel rounded-3xl p-5 sm:p-7">
+        <section className="bg-canvas rounded-[1.75rem] p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <Sliders className="h-5 w-5 text-emerald-300" />
+              
               <div>
-                <h2 className="font-display text-lg font-bold text-white">
-                  Month {state.month} Financial Decisions
+                <h2 className="text-[1.5rem] font-medium tracking-[-0.02em] text-ink">
+                  Your Choices for Month {state.month}
                 </h2>
-                <p className="text-xs text-slate-400">
-                  Set your savings rate, spending budget, and optional loan or repayment amount.
+                <p className="text-[0.8125rem] text-muted">
+                  Salary in. You decide where it goes.
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Server-Verified Engine
-            </span>
           </div>
 
           {actionError && (
-            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-loss/25 bg-loss-soft p-3.5 text-[0.8125rem] text-loss">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
               <span>{actionError}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmitMonthlyDecisions} className="mt-6 space-y-6">
-            {/* Savings Percentage Slider (0–100%) */}
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/80 p-4 sm:p-5">
+          <form
+            onSubmit={handleSubmitMonthlyDecisions}
+            className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-8"
+          >
+            <div className="space-y-6">
+            {lastDecision && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSavingsPercentage(lastDecision.savingsPercentage ?? 20);
+                  setSpendingBudget(String(lastDecision.spendingBudget ?? 15000));
+                  setLoanAmount('0');
+                  setRepayAmount('0');
+                }}
+                disabled={submitting || activeRun.completed}
+                className="btn btn-secondary btn-sm"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Same as last month: {lastDecision.savingsPercentage}% saved, {formatINR(lastDecision.spendingBudget)} spent
+              </button>
+            )}
+            {/* Savings rate Slider (0–100%) */}
+            <div>
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="savingsPercentage"
-                  className="text-sm font-semibold text-white"
+                  className="text-[0.9375rem] font-medium text-ink"
                 >
-                  Savings Percentage
+                  Savings rate
                 </label>
-                <span className="rounded-xl border border-emerald-400/30 bg-emerald-400/15 px-3 py-1 font-mono text-sm font-bold text-emerald-200">
+                <span className="num rounded-full bg-green-soft px-3 py-1 text-[0.9375rem] font-medium text-green-deep">
                   {savingsPercentage}%
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-400">
-                Choose the percentage (0–100%) of your monthly income to allocate into savings.
+              <p className="mt-1 text-[0.8125rem] text-muted">
+                Share of your salary that goes to savings.
               </p>
               <input
                 id="savingsPercentage"
@@ -429,9 +559,10 @@ export default function PersonalFinancePage() {
                 disabled={submitting || activeRun.completed}
                 value={savingsPercentage}
                 onChange={(e) => setSavingsPercentage(Number(e.target.value))}
-                className="mt-4 h-2 w-full cursor-pointer appearance-none rounded-lg bg-slate-800 accent-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+                style={{ '--fill': `${savingsPercentage}%` }}
+                className="range mt-4 w-full"
               />
-              <div className="mt-2 flex justify-between font-mono text-[11px] text-slate-500">
+              <div className="mt-2 flex justify-between num text-[0.75rem] text-muted">
                 <span>0%</span>
                 <span>25%</span>
                 <span>50%</span>
@@ -441,13 +572,13 @@ export default function PersonalFinancePage() {
             </div>
 
             {/* Spending Budget, Loan Amount & Loan Repayment Inputs */}
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label htmlFor="spendingBudget" className="block text-xs font-semibold text-slate-200">
-                  Spending Budget (₹)
+                <label htmlFor="spendingBudget" className="block text-[1rem] font-medium text-ink">
+                  Spending budget (₹)
                 </label>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  Monthly living &amp; discretionary expenses
+                <p className="mt-1 text-[0.875rem] text-muted">
+                  Food, travel, phone, fun
                 </p>
                 <input
                   id="spendingBudget"
@@ -459,16 +590,16 @@ export default function PersonalFinancePage() {
                   value={spendingBudget}
                   onChange={(e) => setSpendingBudget(e.target.value)}
                   placeholder="15000"
-                  className="mt-2 w-full rounded-xl border border-white/12 bg-[#070c18] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 disabled:opacity-50"
+                  className="field num mt-3 text-[1.25rem] tracking-[-0.01em] disabled:opacity-50"
                 />
               </div>
 
               <div>
-                <label htmlFor="loanAmount" className="block text-xs font-semibold text-slate-200">
-                  Take a Loan (₹)
+                <label htmlFor="loanAmount" className="block text-[1rem] font-medium text-ink">
+                  Take a loan (₹)
                 </label>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  Optional · 2% monthly interest applies
+                <p className="mt-1 text-[0.875rem] text-muted">
+                  2% interest a month
                 </p>
                 <input
                   id="loanAmount"
@@ -482,15 +613,15 @@ export default function PersonalFinancePage() {
                     if (Number(e.target.value) > 0) setRepayAmount('0');
                   }}
                   placeholder="0"
-                  className="mt-2 w-full rounded-xl border border-white/12 bg-[#070c18] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none transition focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/15 disabled:opacity-50"
+                  className="field num mt-3 text-[1.25rem] tracking-[-0.01em] disabled:opacity-50"
                 />
               </div>
 
               <div>
-                <label htmlFor="repayAmount" className="block text-xs font-semibold text-slate-200">
-                  Repay Loan (₹)
+                <label htmlFor="repayAmount" className="block text-[1rem] font-medium text-ink">
+                  Repay a loan (₹)
                 </label>
-                <p className="mt-0.5 text-[11px] text-slate-400">
+                <p className="mt-1 text-[0.875rem] text-muted">
                   Current debt: {formatINR(state.debt)}
                 </p>
                 <input
@@ -505,40 +636,51 @@ export default function PersonalFinancePage() {
                     if (Number(e.target.value) > 0) setLoanAmount('0');
                   }}
                   placeholder="0"
-                  className="mt-2 w-full rounded-xl border border-white/12 bg-[#070c18] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 outline-none transition focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 disabled:opacity-50"
+                  className="field num mt-3 text-[1.25rem] tracking-[-0.01em] disabled:opacity-50"
                 />
               </div>
             </div>
+            </div>
 
-            <div className="flex flex-col items-stretch justify-between gap-3 border-t border-white/8 pt-5 sm:flex-row sm:items-center">
-              <p className="text-xs text-slate-400">
-                Unexpected life events and final balances are calculated securely on the backend.
+            <div className="space-y-5 lg:sticky lg:top-6">
+            <MonthPlan
+              state={state}
+              savingsPercentage={savingsPercentage}
+              spendingBudget={spendingBudget}
+              loanAmount={loanAmount}
+              repayAmount={repayAmount}
+            />
+
+            <div className="flex flex-col-reverse items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[0.8125rem] text-muted">
+                You can’t undo a month.
               </p>
               <button
                 type="submit"
                 disabled={submitting || activeRun.completed}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-6 py-3 text-sm font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn btn-primary"
               >
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Processing Month {state.month}...
+                    Working out Month {state.month}…
                   </>
                 ) : (
                   <>
-                    Submit Monthly Decisions
+                    Play Month {state.month}
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
             </div>
+            </div>
           </form>
         </section>
 
         {/* Financial Dashboard Charts (Wallet, Savings, Debt & Expenses) */}
-        <FinancialCharts history={activeRun.history || []} />
+        {(activeRun.history || []).length > 0 && <FinancialCharts history={activeRun.history || []} />}
 
-        {/* Month-by-Month Progress Timeline */}
+        {/* Month by month */}
         <MonthTimeline
           durationMonths={durationMonths}
           monthsCompleted={monthsCompleted}
@@ -557,275 +699,169 @@ export default function PersonalFinancePage() {
   // VIEW 1: PERSONAL FINANCE INTRODUCTION & RESUME LOBBY
   // ==========================================
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Hero Introduction Card */}
-      <section className="glass-panel relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-500/14 blur-[110px]" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full bg-sky-500/12 blur-[110px]" />
-
-        <div className="relative grid items-center gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3.5 py-1 text-xs font-semibold text-emerald-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              12-Month Personal Finance Simulation
-            </div>
-
-            <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              Master Real-World Budgeting, Savings &amp; Debt.
+    <div className="space-y-4">
+      {/* Hero: the reference's black card */}
+      <section className="panel-sage relative isolate overflow-hidden rounded-[1.75rem] text-[#20402a]">
+          <Silk tone="sage" seed={4} strands={90} fold={1.4} className="absolute inset-0 -z-10 h-full w-full opacity-85" />
+        <div className="grid grid-cols-1 gap-10 p-6 sm:p-8 lg:grid-cols-[1.15fr_1fr] lg:items-end lg:p-10">
+          <div>
+            <h1 className="max-w-[18ch] text-[2.25rem] font-normal leading-[1.05] tracking-[-0.035em] sm:text-[3rem]">
+              <span className="num">₹30,000</span> a Month, for Twelve Months
             </h1>
-
-            <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-              Manage 12 simulated months of personal finances. Allocate your monthly salary across
-              savings and living expenses, decide when to borrow or repay loans at 2% monthly
-              interest, and stay resilient through unexpected medical bills, rent increases,
-              inflation spikes, bonuses, and side-income opportunities.
-            </p>
-
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={handleStartSimulation}
-                disabled={starting}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-400 px-6 py-3.5 text-sm font-semibold text-slate-950 shadow-xl shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {starting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Starting Simulation...
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4 w-4" />
-                    Start Simulation
-                  </>
-                )}
-              </button>
-
+            <p className="mt-3 max-w-[46ch] text-[1.0625rem] leading-relaxed">Save, spend or borrow at 2% a month. Each month one surprise lands: a bill, a rent rise or a bonus.</p>
+            <div className="mt-8 flex flex-wrap items-center gap-3">
               {activeRuns.length > 0 && (
                 <button
                   type="button"
                   onClick={() => handleOpenRun(activeRuns[0].runId)}
                   disabled={Boolean(resumingRunId)}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/30 bg-sky-400/12 px-5 py-3.5 text-sm font-semibold text-sky-200 transition hover:bg-sky-400/20 disabled:opacity-50"
+                  className="btn btn-primary pr-5"
                 >
-                  <RotateCcw className="h-4 w-4" />
-                  Resume Latest Run (Month {activeRuns[0].state?.month})
+                  Continue Month {activeRuns[0].state?.month ?? 1}
+                  <span className="chip-arrow">
+                    {resumingRunId ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
+                  </span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={handleStartSimulation}
+                disabled={starting}
+                className={activeRuns.length > 0 ? 'btn btn-on-panel' : 'btn btn-primary pr-5'}
+              >
+                {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : activeRuns.length > 0 ? <Play className="h-4 w-4" /> : null}
+                {starting ? 'Starting…' : 'Start a new year'}
+                {activeRuns.length === 0 && !starting && (
+                  <span className="chip-arrow">
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
-          {/* Starting Conditions Summary */}
-          <div className="grid grid-cols-2 gap-3 lg:col-span-5">
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-4">
-              <p className="text-[11px] font-medium text-slate-400">Starting Wallet</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-white">₹30,000</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-4">
-              <p className="text-[11px] font-medium text-slate-400">Monthly Income</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-emerald-300">₹30,000</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-4">
-              <p className="text-[11px] font-medium text-slate-400">Simulation Length</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-sky-300">12 Months</p>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-[#070c18]/85 p-4">
-              <p className="text-[11px] font-medium text-slate-400">Loan Interest</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-amber-300">2% / mo</p>
-            </div>
+          {/* Right: where the current year stands, or what a year adds up to */}
+          <div className="lg:pl-10">
+            {activeRuns.length > 0 ? (
+              <>
+                <p className="flex items-baseline justify-between text-[0.9375rem]">
+                  <span>Your year so far</span>
+                  <span className="num">Month {activeRuns[0].state?.month ?? 1} of {activeRuns[0].durationMonths ?? 12}</span>
+                </p>
+                <p className="num mt-3 text-[2.5rem] font-light leading-none tracking-[-0.04em]">{formatINR(activeRuns[0].state?.wallet ?? 0)}</p>
+                <p className="num mt-2 text-[0.875rem]">
+                  in the wallet · {formatINR(activeRuns[0].state?.savings ?? 0)} saved
+                  {(activeRuns[0].state?.debt ?? 0) > 0 && <span className="text-[#8a2a16]"> · owes {formatINR(activeRuns[0].state.debt)}</span>}
+                </p>
+                <div className="mt-5">
+                  <YearStrip
+                    history={activeRuns[0].history || []}
+                    total={activeRuns[0].durationMonths ?? 12}
+                    next={activeRuns[0].state?.month ?? 1}
+                    size="sm"
+                    onLight
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-[0.9375rem]">Over the whole year</p>
+                <p className="num mt-3 text-[2.5rem] font-light leading-none tracking-[-0.04em]">₹3,60,000</p>
+                <p className="mt-2 text-[0.875rem]">to save, spend or lose, one month at a time</p>
+                <ol className="mt-5 grid h-14 grid-cols-12 items-end gap-1" aria-hidden="true">
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <li key={i} className="rounded-t-[4px] bg-[#20402a]/70" style={{ height: '100%', animationDelay: `${120 + i * 50}ms` }} />
+                  ))}
+                </ol>
+              </>
+            )}
           </div>
         </div>
       </section>
 
       {/* API Errors */}
       {(actionError || historyError) && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+        <div className="flex items-start gap-2.5 rounded-2xl border border-loss/25 bg-loss-soft p-4 text-[0.8125rem] text-loss">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-loss" />
           <span>{actionError || historyError}</span>
         </div>
       )}
 
-      {/* Existing & Completed Runs History */}
-      <section className="glass-panel rounded-3xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <History className="h-5 w-5 text-emerald-300" />
-            <div>
-              <h2 className="font-display text-lg font-bold text-white">
-                Your Simulation Runs
-              </h2>
-              <p className="text-xs text-slate-400">
-                Resume an in-progress run or review completed 12-month financial reports.
-              </p>
-            </div>
+      {/* Your years + what can happen */}
+      <div className="space-y-4">
+        <section className="open-section">
+          <div className="px-3 pb-2">
+            <h2 className="text-[1.25rem] font-medium tracking-[-0.02em]">Your Years</h2>
           </div>
-
-          <button
-            type="button"
-            onClick={loadRuns}
-            disabled={historyLoading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${historyLoading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-        </div>
-
-        {historyLoading ? (
-          <div className="mt-6 flex items-center justify-center py-10 text-sm text-slate-400">
-            <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-emerald-400" />
-            Loading your Firestore simulation history...
-          </div>
-        ) : runs.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
-            <Clock className="mx-auto h-7 w-7 text-slate-500" />
-            <p className="mt-3 text-sm font-semibold text-slate-200">No simulation runs yet</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Click <strong className="text-white">Start Simulation</strong> above to launch your
-              first 12-month personal finance challenge.
+          {historyLoading ? (
+            <p className="flex items-center gap-2.5 px-3 py-10 text-[0.9375rem] text-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-amber" /> Loading your years…
             </p>
-          </div>
-        ) : (
-          <div className="mt-6 space-y-6">
-            {/* Active Runs */}
-            {activeRuns.length > 0 && (
-              <div>
-                <h3 className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-sky-300">
-                  In Progress ({activeRuns.length})
-                </h3>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {activeRuns.map((run) => (
-                    <div
-                      key={run.runId}
-                      className="flex flex-col justify-between rounded-2xl border border-sky-400/20 bg-[#070c18]/85 p-4 sm:p-5"
+          ) : runs.length === 0 ? (
+            <p className="px-3 py-10 text-[0.9375rem] text-muted">No years yet. Start one above and it shows up here.</p>
+          ) : (
+            <ul>
+              {[...activeRuns, ...completedRuns].map((run) => {
+                const tone = !run.completed
+                  ? 'bg-sunken text-ink'
+                  : run.score >= 75
+                    ? 'bg-green-soft text-green-deep'
+                    : run.score >= 50
+                      ? 'bg-amber-soft text-amber-deep'
+                      : 'bg-loss-soft text-loss';
+                const started = run.createdAt ? new Date(run.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+                return (
+                  <li key={run.runId}>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenRun(run.runId)}
+                      disabled={Boolean(resumingRunId)}
+                      className="group grid w-full grid-cols-[3.25rem_1fr_auto] items-center gap-4 rounded-[1.25rem] p-3 text-left transition-colors hover:bg-sunken md:grid-cols-[3.25rem_14rem_1fr_8rem] md:gap-8"
                     >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-400/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-sky-200">
-                            Month {run.state?.month} / {run.durationMonths || 12}
-                          </span>
-                          <span className="font-mono text-[11px] text-slate-400">
-                            Score {run.score} ({run.grade})
-                          </span>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Wallet</span>
-                            <span className="font-mono font-semibold text-white">
-                              {formatINR(run.state?.wallet)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Savings</span>
-                            <span className="font-mono font-semibold text-emerald-300">
-                              {formatINR(run.state?.savings)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Debt</span>
-                            <span className="font-mono font-semibold text-rose-300">
-                              {formatINR(run.state?.debt)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3.5">
-                        <span className="text-[11px] text-slate-500">
-                          Updated {formatDateTime(run.updatedAt || run.createdAt)}
+                      {run.completed ? (
+                        <span className={`num grid h-13 w-13 place-items-center rounded-full text-[1.125rem] font-medium ${tone}`}>{run.grade}</span>
+                      ) : (
+                        <span className="grid h-13 w-13 place-items-center rounded-full bg-ink text-white" aria-hidden="true">
+                          <Play className="h-5 w-5 translate-x-px" />
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRun(run.runId)}
-                          disabled={resumingRunId === run.runId}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-400/15 px-3.5 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-400/25 disabled:opacity-50"
-                        >
-                          {resumingRunId === run.runId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <RotateCcw className="h-3.5 w-3.5" />
-                          )}
-                          Resume
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Completed Runs */}
-            {completedRuns.length > 0 && (
-              <div>
-                <h3 className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                  Completed ({completedRuns.length})
-                </h3>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {completedRuns.map((run) => (
-                    <div
-                      key={run.runId}
-                      className="flex flex-col justify-between rounded-2xl border border-emerald-400/20 bg-[#070c18]/85 p-4 sm:p-5"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-200">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Completed
-                          </span>
-                          <span className="font-mono text-xs font-bold text-white">
-                            Grade {run.grade} · {run.score}/100
-                          </span>
-                        </div>
-
-                        <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Final Wallet</span>
-                            <span className="font-mono font-semibold text-white">
-                              {formatINR(run.state?.wallet)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Savings</span>
-                            <span className="font-mono font-semibold text-emerald-300">
-                              {formatINR(run.state?.savings)}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="block text-[11px] text-slate-500">Net Worth</span>
-                            <span className="font-mono font-semibold text-sky-300">
-                              {formatINR(run.state?.netWorth)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 flex items-center justify-between border-t border-white/8 pt-3.5">
-                        <span className="text-[11px] text-slate-500">
-                          Finished {formatDateTime(run.updatedAt || run.createdAt)}
+                      )}
+                      <span className="min-w-0">
+                        <span className="block text-[1.0625rem] text-ink">Year started {started}</span>
+                        <span className="block text-[0.875rem] text-muted">
+                          {run.completed ? `Finished · score ${run.score}/100` : `Month ${run.state?.month ?? 1} of 12 is next`}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRun(run.runId)}
-                          disabled={resumingRunId === run.runId}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-400/25 disabled:opacity-50"
-                        >
-                          {resumingRunId === run.runId ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trophy className="h-3.5 w-3.5" />
-                          )}
-                          View Results
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+                      </span>
+                      <span className="hidden md:block">
+                        <YearStrip
+                          history={run.history || []}
+                          total={run.durationMonths ?? 12}
+                          next={run.completed ? null : run.state?.month ?? 1}
+                          size="sm"
+                          onLight
+                        />
+                      </span>
+                      <span className="text-right">
+                        <span className="num block text-[1.0625rem] text-ink">{formatINR(run.state?.netWorth ?? run.state?.wallet ?? 0)}</span>
+                        <span className="block text-[0.8125rem] text-muted">{run.completed ? 'Net worth' : 'Continue'}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="events-heading" className="open-section">
+          <div className="px-3">
+          <h2 id="events-heading" className="text-[1.25rem] font-medium tracking-[-0.02em]">
+            What Can Happen
+          </h2>
+          <p className="mt-1 text-[0.9375rem] text-muted">One surprise a month. Savings pay first, then it becomes debt at 2%.</p>
+          <SurpriseRanges />
           </div>
-        )}
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

@@ -1,402 +1,630 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Activity,
-  AlertCircle,
-  ArrowUpRight,
-  Award,
-  BookOpen,
-  Bot,
-  Briefcase,
-  Clock,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Trophy,
-  Wallet,
-  Zap,
-} from 'lucide-react';
+import { AlertCircle, ArrowRight, Award, BookOpen, Loader2, Receipt, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchProfile, initProfile } from '../lib/api';
-import LeaderboardCard from '../components/learning/LeaderboardCard';
+import { fetchBusinessHistory, fetchLeaderboard, fetchLessons, fetchPersonalHistory, fetchProfile, initProfile } from '../lib/api';
+import Silk from '../components/Silk';
+import YearStrip from '../components/personal/YearStrip';
+import { useCountUp } from '../components/ui';
 
-const INR_FORMATTER = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
-});
+/*
+ * The overview answers one question: what do I do now?
+ * Each module keeps its own colour from the landing page (sage: personal finance,
+ * apricot: business, lilac: lessons). Green is money gained, red is money lost,
+ * orange is XP only.
+ */
 
 const XP_PER_LEVEL = 500;
+const inr = (n) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n ?? 0)).toLocaleString('en-IN')}`;
 
-const QUICK_MODULES = [
-  {
-    to: '/dashboard/personal-finance',
-    title: 'Personal Finance',
-    description: 'Budgeting, savings buffers, credit health, and compounding investments.',
-    icon: Wallet,
-    accent: 'text-sky-300 bg-sky-400/12 border-sky-400/20',
-  },
-  {
-    to: '/dashboard/business-simulation',
-    title: 'Business Simulation',
-    description: 'Unit economics, pricing, P&L statements, and managing startup runway.',
-    icon: Briefcase,
-    accent: 'text-indigo-300 bg-indigo-400/12 border-indigo-400/20',
-  },
-  {
-    to: '/dashboard/learning-hub',
-    title: 'Learning Hub',
-    description: 'Interactive micro-lessons and financial literacy challenges.',
-    icon: BookOpen,
-    accent: 'text-emerald-300 bg-emerald-400/12 border-emerald-400/20',
-  },
-  {
-    to: '/dashboard/ai-mentor',
-    title: 'AI Mentor',
-    description: 'Personalized financial coaching powered by Gemini AI (coming soon).',
-    icon: Bot,
-    accent: 'text-amber-300 bg-amber-400/12 border-amber-400/20',
-  },
-];
-
-function formatActivityTime(timestamp) {
-  if (!timestamp) return 'Just now';
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return String(timestamp);
-  return date.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function when(ts) {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-export default function DashboardPage() {
-  const { user } = useAuth();
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
-  const [error, setError] = useState('');
-
-  const loadProfile = useCallback(
-    async (isManualRefresh = false) => {
-      if (isManualRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-      setError('');
-
-      try {
-        const data = await fetchProfile();
-        setProfile(data.profile);
-      } catch (err) {
-        if (err?.response?.status === 404) {
-          try {
-            const initialized = await initProfile({
-              displayName: user?.displayName || '',
-            });
-            setProfile(initialized.profile);
-          } catch (initErr) {
-            setError(
-              initErr?.response?.data?.error ||
-                initErr?.message ||
-                'Unable to initialize your Firestore profile.',
-            );
-          }
-        } else {
-          setError(
-            err?.response?.data?.error ||
-              err?.message ||
-              'Unable to load your profile from the backend.',
-          );
-        }
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [user?.displayName],
+/** Large, light rupee figure: the student's own number is the hero. */
+function Figure({ value, className = '' }) {
+  const shown = useCountUp(value ?? 0);
+  return (
+    <p className={`num font-light leading-none tracking-[-0.04em] ${className}`} aria-label={inr(value)}>
+      <span aria-hidden="true">{inr(shown)}</span>
+    </p>
   );
+}
 
-  useEffect(() => {
-    loadProfile(false);
-  }, [loadProfile]);
+/** A module panel: soft silk ground in the module's colour. */
+function ModulePanel({ tone, seed, className = '', children, labelledBy, silk = false }) {
+  const surface = { sage: 'panel-sage', apricot: 'panel-apricot', lilac: 'panel-lilac' }[tone];
+  return (
+    <section
+      aria-labelledby={labelledBy}
+      className={`${surface} relative isolate flex flex-col overflow-hidden rounded-[1.75rem] p-6 sm:p-8 ${className}`}
+    >
+      {silk && <Silk tone={tone} seed={seed} strands={90} fold={1.3} className="absolute inset-0 -z-10 h-full w-full opacity-80" />}
+      {children}
+    </section>
+  );
+}
 
-  const wallet = profile?.wallet ?? 30000;
-  const xp = profile?.xp ?? 0;
-  const level = profile?.level ?? 1;
-  const badges = Array.isArray(profile?.badges) ? profile.badges : [];
-  const recentActivities = Array.isArray(profile?.recentActivities)
-    ? profile.recentActivities
-    : [];
+function Segments({ total, done, doneClass, currentClass, restClass, label }) {
+  return (
+    <div className="flex gap-1.5" role="img" aria-label={label}>
+      {Array.from({ length: total }, (_, i) => (
+        <span
+          key={i}
+          className={`h-1.5 flex-1 rounded-full ${i < done ? doneClass : i === done ? currentClass : restClass}`}
+          style={{ animationDelay: `${200 + i * 45}ms` }}
+        />
+      ))}
+    </div>
+  );
+}
 
-  const levelProgressXp = xp % XP_PER_LEVEL;
-  const levelProgressPct = Math.min(100, Math.round((levelProgressXp / XP_PER_LEVEL) * 100));
-  const studentName =
-    profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Student';
+function GoButton({ to, children }) {
+  return (
+    <Link to={to} className="btn btn-primary pr-5">
+      {children}
+      <span className="chip-arrow">
+        <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
+  );
+}
 
-  if (loading) {
+/* ---------- Personal finance: the next month, or a new year ---------- */
+
+function YearPanel({ live, best }) {
+  const ink = 'text-[#20402a]';
+  const soft = 'text-[#20402a]';
+
+  if (live) {
+    const s = live.state || {};
+    const total = live.durationMonths ?? s.durationMonths ?? 12;
+    const month = s.month ?? 1;
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
-          <p className="text-sm text-slate-400">Loading your Firestore profile...</p>
+      <ModulePanel tone="sage" seed={4} silk labelledBy="year-heading" className="lg:p-10">
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="year-heading" className={`text-[1.5rem] font-medium leading-tight tracking-[-0.02em] sm:text-[1.75rem] ${ink}`}>
+            Month {month} of Your Year
+          </h2>
         </div>
-      </div>
+
+        <div className="mt-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <div>
+            <Figure value={s.wallet} className={`text-[3.5rem] sm:text-[6rem] ${ink}`} />
+            <p className={`num mt-3 text-[1rem] ${soft}`}>
+              in your wallet · {inr(s.savings)} saved ·{' '}
+              {s.debt > 0 ? <span className="text-[#8a2a16]">owes {inr(s.debt)}</span> : 'no debt'}
+            </p>
+          </div>
+          <GoButton to="/dashboard/personal-finance">Play Month {month}</GoButton>
+        </div>
+
+        <div className="mt-8 sm:mt-10">
+          <YearStrip history={live.history || []} total={total} next={month} />
+        </div>
+      </ModulePanel>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Firestore Profile Synced
+    <ModulePanel tone="sage" seed={4} silk labelledBy="year-heading" className="lg:p-10">
+      <h2 id="year-heading" className={`text-[1.5rem] font-medium leading-tight tracking-[-0.02em] sm:text-[1.75rem] ${ink}`}>
+        {best ? 'Play Another Year' : 'Start Your First Year'}
+      </h2>
+      <p className={`mt-3 max-w-[40ch] text-[1rem] leading-relaxed ${soft}`}>
+        {best
+          ? `Twelve months on ₹30,000 a month. Your best so far ended at ${inr(best.state?.netWorth)}.`
+          : 'Twelve months on ₹30,000 a month.'}
+      </p>
+      <div className="mt-8">
+        <GoButton to="/dashboard/personal-finance">{best ? 'Start a new year' : 'Start a year'}</GoButton>
+      </div>
+      {best?.history?.length > 0 && (
+        <div className="mt-10">
+          <YearStrip history={best.history} total={best.durationMonths ?? 12} />
+        </div>
+      )}
+    </ModulePanel>
+  );
+}
+
+/* ---------- Business: the shop that's open, or the last one ---------- */
+
+function ShopPanel({ live, last }) {
+  const ink = 'text-[#5a2f0c]';
+  const soft = 'text-[#5a2f0c]';
+
+  if (live) {
+    const s = live.state || {};
+    const total = live.durationWeeks ?? s.durationWeeks ?? 12;
+    const week = s.week ?? 1;
+    return (
+      <ModulePanel tone="apricot" seed={7} labelledBy="shop-heading">
+        <h2 id="shop-heading" className={`text-[1.25rem] font-medium leading-tight tracking-[-0.02em] ${ink}`}>
+          {live.businessName || 'Your Shop'}, Week {week}
+        </h2>
+        <div className="mt-8">
+          <Figure value={s.remainingCash} className={`text-[2.5rem] sm:text-[2.75rem] ${ink}`} />
+          <p className={`num mt-3 text-[1rem] ${soft}`}>cash in the till · {s.inventory ?? 0} units in stock</p>
+        </div>
+        <div className="mt-8 sm:mt-auto sm:pt-10">
+          <YearStrip kind="business" history={live.history || []} total={total} next={week} cols={6} />
+          <div className="mt-6">
+            <GoButton to="/dashboard/business-simulation">Play Week {week}</GoButton>
           </div>
-          <h1 className="mt-2 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-            Welcome, {studentName}
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Track your virtual wallet, XP milestones, badges, and activity across MoneyVerse.
+        </div>
+      </ModulePanel>
+    );
+  }
+
+  if (last) {
+    const weeks = (last.history || []).map((w) => w.breakdown?.profit ?? 0);
+    const peak = Math.max(1, ...weeks.map(Math.abs));
+    const profit = last.state?.totalProfit ?? 0;
+    return (
+      <ModulePanel tone="apricot" seed={7} labelledBy="shop-heading">
+        <h2 id="shop-heading" className={`text-[1.25rem] font-medium leading-tight tracking-[-0.02em] ${ink}`}>
+          Your Last {last.businessName || 'Shop'}
+        </h2>
+        <div className="mt-8">
+          <Figure value={profit} className={`text-[2.5rem] sm:text-[2.75rem] ${ink}`} />
+          <p className={`mt-3 text-[1rem] ${soft}`}>
+            {profit >= 0 ? 'profit' : 'loss'} over {weeks.length || 12} weeks · grade {last.grade || '—'}
           </p>
         </div>
+        {weeks.length > 1 && (
+          <div className="mt-8 flex min-h-[7rem] flex-1 flex-col">
+            <p className={`num text-[0.875rem] ${soft}`}>
+              Best week: Week {weeks.indexOf(Math.max(...weeks)) + 1}, {inr(Math.max(...weeks))}
+            </p>
+            <div
+              className="mt-3 flex flex-1 items-stretch gap-1"
+              role="img"
+              aria-label={`Profit each week, from ${inr(Math.min(...weeks))} to ${inr(Math.max(...weeks))}`}
+            >
+              {weeks.map((p, i) => {
+                const top = p === Math.max(...weeks);
+                return (
+                  <div key={i} className="flex flex-1 flex-col">
+                    <div className="flex flex-[3] items-end">
+                      {p >= 0 && (
+                        <div
+                          className={`w-full rounded-t-[4px] ${top ? 'bg-green-deep' : 'bg-green-deep/55'}`}
+                          style={{ height: `${Math.max(4, (p / peak) * 100)}%`, animationDelay: `${150 + i * 50}ms` }}
+                        />
+                      )}
+                    </div>
+                    <div className="h-px bg-[#5a2f0c]/30" />
+                    <div className="flex flex-1 items-start">
+                      {p < 0 && <div className="w-full rounded-b-[4px] bg-loss" style={{ height: `${(-p / peak) * 100}%` }} />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className={`num mt-2 flex justify-between text-[0.75rem] ${soft}`}>
+              <span>Week 1</span>
+              <span>Week {weeks.length}</span>
+            </div>
+          </div>
+        )}
+        <div className="mt-8">
+          <GoButton to="/dashboard/business-simulation">Open another shop</GoButton>
+        </div>
+      </ModulePanel>
+    );
+  }
 
-        <button
-          type="button"
-          onClick={() => {
-            loadProfile(true);
-            setLeaderboardRefreshKey((prev) => prev + 1);
-          }}
-          disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 self-start rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:border-white/25 hover:bg-white/[0.08] disabled:opacity-50 sm:self-center"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh Data
-        </button>
+  return (
+    <ModulePanel tone="apricot" seed={7} labelledBy="shop-heading">
+      <h2 id="shop-heading" className={`text-[1.25rem] font-medium leading-tight tracking-[-0.02em] ${ink}`}>
+        Open a Shop
+      </h2>
+      <p className={`mt-3 max-w-[34ch] text-[1rem] leading-relaxed ${soft}`}>
+        ₹50,000. Twelve weeks.
+      </p>
+      <div className="mt-8 sm:mt-auto sm:pt-10">
+        <GoButton to="/dashboard/business-simulation">Pick a shop</GoButton>
+      </div>
+    </ModulePanel>
+  );
+}
+
+/* ---------- Best year: the student's own story, in green ---------- */
+
+function storyOf(run) {
+  const history = run.history || [];
+  const interest = history.reduce((sum, m) => sum + (m.breakdown?.interestAccrued || 0), 0);
+  const months = history.filter((m) => (m.breakdown?.interestAccrued || 0) > 0).length;
+  const debt = run.state?.debt ?? 0;
+  if (interest <= 0) return 'You never paid a rupee of interest.';
+  return `Interest cost you ${inr(interest)} across ${months} month${months === 1 ? '' : 's'}${
+    debt > 0 ? `, and ${inr(debt)} was still owed at the end` : ''
+  }.`;
+}
+
+function YearChart({ months }) {
+  const [hover, setHover] = useState(months.length - 1);
+  const [hovering, setHovering] = useState(false);
+  const W = 560;
+  const H = 210;
+  const all = months.flatMap((m) => [m.netWorth, m.savings]);
+  const min = Math.min(...all, 0);
+  const max = Math.max(...all, 1);
+  const x = (i) => 8 + (i / Math.max(1, months.length - 1)) * (W - 16);
+  const y = (v) => H - 6 - ((v - min) / (max - min || 1)) * (H - 24);
+  const line = (key) => months.map((m, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(m[key]).toFixed(1)}`).join(' ');
+  const h = months[hover];
+
+  return (
+    <div>
+      {/* One slot: the legend at rest, that month's numbers while you point at the chart */}
+      <div className="flex h-6 items-center text-[0.875rem]">
+        <p className={`num text-ink-2 ${hovering ? '' : 'hidden'}`} aria-live="polite">
+          Month {h.month}: <span className="text-ink">{inr(h.netWorth)}</span> net worth ·{' '}
+          <span className="text-ink">{inr(h.savings)}</span> saved
+        </p>
+        <p className={`flex items-center gap-4 text-muted ${hovering ? 'hidden' : ''}`}>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-0.5 w-4 rounded-full bg-green" aria-hidden="true" /> Net worth
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <i className="h-0.5 w-4 rounded-full bg-[#9fc39a]" aria-hidden="true" /> Savings
+          </span>
+        </p>
+      </div>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="mt-4 h-auto w-full overflow-visible"
+        role="img"
+        aria-label={`Net worth over ${months.length} months, from ${inr(months[0].netWorth)} to ${inr(months.at(-1).netWorth)}`}
+        onMouseEnter={() => setHovering(true)}
+        onMouseLeave={() => {
+          setHover(months.length - 1);
+          setHovering(false);
+        }}
+      >
+        <defs>
+          <linearGradient id="by-area" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#2f7a4c" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#2f7a4c" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="#ebe9e4" strokeDasharray="3 5" />
+        ))}
+        <path d={`${line('netWorth')} L${x(months.length - 1)} ${H} L${x(0)} ${H} Z`} fill="url(#by-area)" />
+        <path d={line('savings')} pathLength="1" className="draw-line" fill="none" stroke="#9fc39a" strokeWidth="2" strokeLinejoin="round" />
+        <path d={line('netWorth')} pathLength="1" className="draw-line" fill="none" stroke="#2f7a4c" strokeWidth="2.5" strokeLinejoin="round" />
+        <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} stroke="#16181a" strokeOpacity="0.12" />
+        <circle cx={x(hover)} cy={y(h.netWorth)} r="6" fill="#fff" stroke="#2f7a4c" strokeWidth="2.5" />
+        {months.map((m, i) => (
+          <rect
+            key={i}
+            x={x(i) - W / months.length / 2}
+            y="0"
+            width={W / months.length}
+            height={H}
+            fill="transparent"
+            onMouseEnter={() => setHover(i)}
+          />
+        ))}
+      </svg>
+      <div className="num mt-2 flex justify-between text-[0.8125rem] text-muted">
+        <span>Month 1</span>
+        <span>Month {months.at(-1).month}</span>
+      </div>
+    </div>
+  );
+}
+
+function BestYearCard({ run }) {
+  const months = (run?.history || []).map((m) => ({
+    month: m.month,
+    netWorth: m.breakdown?.netWorth ?? 0,
+    savings: m.breakdown?.endingSavings ?? 0,
+  }));
+
+  if (!run || months.length < 2) {
+    return (
+      <section aria-labelledby="best-heading" className="px-1 py-2 sm:px-2">
+        <h2 id="best-heading" className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+          Your Best Year
+        </h2>
+        <p className="mt-2 max-w-[44ch] text-[0.9375rem] text-muted">
+          Play two months to see it here.
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-labelledby="best-heading" className="flex w-full flex-col rounded-[1.75rem] bg-white p-6 sm:p-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <h2 id="best-heading" className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+            Your Best Year
+          </h2>
+          <p className="mt-1 max-w-[46ch] text-[0.9375rem] text-ink-2">{storyOf(run)}</p>
+        </div>
+        <div className="sm:text-right">
+          <Figure value={run.state?.netWorth} className="text-[2.25rem] text-ink" />
+          <p className="mt-2 text-[0.875rem] text-muted">
+            net worth · grade <span className="text-green-deep">{run.grade || '—'}</span>
+          </p>
+        </div>
       </div>
 
-      {/* Error Notice */}
+      <div className="mt-8">
+        <YearChart months={months} />
+      </div>
+      <div className="mt-4">
+        <YearStrip history={run.history || []} total={months.length} size="sm" />
+      </div>
+
+      <div className="mt-auto pt-8">
+        <Link to="/dashboard/ai-mentor" className="btn btn-secondary">
+          <Sparkles className="h-4 w-4 text-green" />
+          Ask which month mattered most
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Lessons: level, XP (orange) and standing ---------- */
+
+function LearningPanel({ lessons = [], entries, badges = [] }) {
+  const ink = 'text-[#2f2563]';
+  // Same rule as the Lessons page: mastered means every quiz question answered right.
+  const mastered = (l) => (l.progress?.bestScore ?? 0) >= (l.progress?.totalQuestions ?? l.questions?.length ?? 3);
+  const done = lessons.filter(mastered).length;
+  const next = lessons.find((l) => !mastered(l));
+  const me = entries.find((e) => e.isCurrentUser);
+  const ahead = me ? entries.find((e) => e.rank === me.rank - 1) : null;
+  const ord = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10 < 4 ? n % 10 : 0] || 'th'}`;
+
+  return (
+    <ModulePanel tone="lilac" seed={2} labelledBy="learn-heading" className={ink}>
+      <h2 id="learn-heading" className="text-[1.25rem] font-medium leading-tight tracking-[-0.02em]">
+        {lessons.length ? `${done} of ${lessons.length} Lessons Mastered` : 'Lessons'}
+      </h2>
+      {lessons.length > 0 && (
+        <ol className="mt-5 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${lessons.length}, 1fr)` }} aria-hidden="true">
+          {lessons.map((l) => (
+            <li
+              key={l.id}
+              className={`h-2 rounded-full ${mastered(l) ? 'bg-green' : l.id === next?.id ? 'bg-lilac-deep' : 'bg-white/65'}`}
+            />
+          ))}
+        </ol>
+      )}
+      {next && (
+        <p className="mt-5 text-[1rem]">
+          Next up: <span className="font-medium">{next.title}</span>
+        </p>
+      )}
+
+      {me && (
+        <p className="mt-8 sm:mt-auto sm:pt-8">
+          <span className="figure block text-[3rem] leading-none tracking-[-0.04em]">{ord(me.rank)}</span>
+          <span className="num mt-2 block text-[0.9375rem]">
+            {ahead
+              ? `on the leaderboard · ${(ahead.xp - me.xp).toLocaleString('en-IN')} XP behind ${ahead.displayName.split(' ')[0]}`
+              : 'on the leaderboard · nobody ahead of you'}
+          </span>
+        </p>
+      )}
+
+      {badges.length > 0 && (
+        <ul className="mt-6 flex flex-wrap gap-2" aria-label="Your badges">
+          {badges.map((b) => {
+            const name = typeof b === 'string' ? b : b?.name;
+            return (
+              <li
+                key={name}
+                title={typeof b === 'object' ? b?.description : undefined}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/75 px-3 py-1.5 text-[0.8125rem]"
+              >
+                <Award className="h-3.5 w-3.5 text-amber-deep" />
+                {name}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <GoButton to="/dashboard/learning-hub">{next ? 'Next lesson' : 'Review lessons'}</GoButton>
+        <Link to="/dashboard/learning-hub#leaderboard" className="text-[0.9375rem] underline-offset-4 hover:underline">
+          Leaderboard
+        </Link>
+      </div>
+    </ModulePanel>
+  );
+}
+
+/* ---------- Recent activity: a timeline ---------- */
+
+function ActivityRow({ item, i }) {
+  const title = typeof item === 'string' ? item : item?.title || 'Activity';
+  const quiz = /quiz/i.test(title);
+  const xpMatch = title.match(/\+(\d+)\s*XP/);
+  const clean = title.replace(/\s*·\s*\+\d+\s*XP/, '').replace(/^Completed /, '');
+  return (
+    <li className="relative flex gap-5 pb-7 last:pb-0" style={{ animationDelay: `${150 + i * 60}ms` }}>
+      <span
+        className={`relative z-10 mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full border-4 border-[#f1efea] ${
+          quiz ? 'bg-lilac text-lilac-deep' : 'bg-green-soft text-green-deep'
+        }`}
+      >
+        {quiz ? <BookOpen className="h-3.5 w-3.5" /> : <Receipt className="h-3.5 w-3.5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="num block text-[0.8125rem] text-muted">{when(item?.timestamp)}</span>
+        <span className="mt-0.5 block text-[1rem] leading-snug text-ink">{clean}</span>
+      </span>
+      {xpMatch && (
+        <span className="num shrink-0 self-center text-[1.125rem] text-amber-deep">
+          +{xpMatch[1]} <span className="text-[0.8125rem]">XP</span>
+        </span>
+      )}
+    </li>
+  );
+}
+
+function ActivityCard({ activities }) {
+  return (
+    <section aria-labelledby="activity-heading" className="open-section">
+      <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
+        <div>
+          <h2 id="activity-heading" className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+            Recently
+          </h2>
+          {(() => {
+            const xp = activities.reduce((sum, a) => {
+              const t = typeof a === 'string' ? a : a?.title || '';
+              const m = t.match(/\+(\d+)\s*XP/);
+              return sum + (m ? Number(m[1]) : 0);
+            }, 0);
+            return xp > 0 ? (
+              <p className="mt-5">
+                <span className="figure block text-[3rem] leading-none tracking-[-0.04em] text-amber-deep">+{xp}</span>
+                <span className="mt-2 block text-[0.9375rem] text-ink-2">XP from these {activities.length} moves</span>
+              </p>
+            ) : null;
+          })()}
+        </div>
+        {activities.length === 0 ? (
+          <p className="text-[0.9375rem] text-muted">Finish a quiz or a month and it shows up here.</p>
+        ) : (
+          <ol className="relative max-w-2xl">
+            <span className="absolute bottom-3 left-[1.03rem] top-3 w-[2px] bg-line-strong" aria-hidden="true" />
+            {activities.map((item, i) => (
+              <ActivityRow key={item?.id || i} item={item} i={i} />
+            ))}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- Page ---------- */
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [personalRuns, setPersonalRuns] = useState([]);
+  const [businessRuns, setBusinessRuns] = useState([]);
+  const [leaders, setLeaders] = useState([]);
+  const [lessons, setLessons] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchProfile();
+      setProfile(data.profile);
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        try {
+          const initialized = await initProfile({ displayName: user?.displayName || '' });
+          setProfile(initialized.profile);
+        } catch (initErr) {
+          setError(initErr?.response?.data?.error || initErr?.message || 'We couldn’t set up your profile.');
+        }
+      } else {
+        setError(err?.response?.data?.error || err?.message || 'We couldn’t load your profile.');
+      }
+    }
+    const [p, b, l, ls] = await Promise.allSettled([fetchPersonalHistory(), fetchBusinessHistory(), fetchLeaderboard(), fetchLessons()]);
+    if (p.status === 'fulfilled') setPersonalRuns(p.value?.runs || []);
+    if (b.status === 'fulfilled') setBusinessRuns(b.value?.runs || []);
+    if (l.status === 'fulfilled') setLeaders(l.value?.leaderboard || []);
+    if (ls.status === 'fulfilled') setLessons(ls.value?.lessons || []);
+    setLoading(false);
+  }, [user?.displayName]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const bestYear = useMemo(
+    () =>
+      [...personalRuns]
+        .filter((r) => (r.history?.length ?? 0) >= 2)
+        .sort((a, b) => (b.state?.netWorth ?? 0) - (a.state?.netWorth ?? 0))[0] || null,
+    [personalRuns],
+  );
+  // Merge runs of "Played week 9 / 10 / 11 of your café" into one line with the XP added up.
+  const activities = useMemo(() => {
+    const raw = Array.isArray(profile?.recentActivities) ? profile.recentActivities : [];
+    const out = [];
+    for (const item of raw) {
+      const title = typeof item === 'string' ? item : item?.title || '';
+      const m = title.match(/^(?:Completed )?Played (week|month) (\d+) of (.+?)(?:\s*·\s*\+(\d+)\s*XP)?$/i);
+      const last = out.at(-1);
+      if (m && last?.group && last.group.unit === m[1].toLowerCase() && last.group.of === m[3]) {
+        last.group.from = Math.min(last.group.from, Number(m[2]));
+        last.group.to = Math.max(last.group.to, Number(m[2]));
+        last.group.xp += Number(m[4] || 0);
+        continue;
+      }
+      out.push(m ? { ...((typeof item === 'object' && item) || {}), group: { unit: m[1].toLowerCase(), of: m[3], from: Number(m[2]), to: Number(m[2]), xp: Number(m[4] || 0) } } : item);
+    }
+    return out.slice(0, 5).map((it) => {
+      if (!it?.group) return it;
+      const g = it.group;
+      const Unit = g.unit[0].toUpperCase() + g.unit.slice(1);
+      const span = g.from === g.to ? `${Unit} ${g.from}` : `${Unit}s ${g.from}–${g.to}`;
+      return { ...it, title: `Played ${span} of ${g.of}${g.xp ? ` · +${g.xp} XP` : ''}` };
+    });
+  }, [profile]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center gap-3 text-muted">
+        <Loader2 className="h-5 w-5 animate-spin text-green" /> Loading your overview…
+      </div>
+    );
+  }
+
+  const livePersonal = personalRuns.find((r) => !r.completed) || null;
+  const liveShop = businessRuns.find((r) => !r.completed) || null;
+  const lastShop = businessRuns.find((r) => r.completed) || null;
+
+  return (
+    <div className="space-y-4">
+      <h1 className="sr-only">Overview</h1>
+
       {error && (
-        <div className="flex items-start gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
-          <div>
-            <p className="font-semibold text-rose-100">Could not fetch live profile</p>
-            <p className="mt-1 text-xs text-rose-200/90">{error}</p>
-          </div>
+        <div role="alert" className="flex items-start gap-3 rounded-[1.25rem] bg-loss-soft p-4 text-[0.9375rem] text-loss">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            {error}{' '}
+            <button type="button" onClick={load} className="font-medium underline">
+              Try again
+            </button>
+          </p>
         </div>
       )}
 
-      {/* Primary KPI Cards: Virtual Wallet, XP Points, Level, Badges Count */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Virtual Wallet */}
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Virtual Wallet</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-400/12 text-emerald-300">
-              <Wallet className="h-4.5 w-4.5" />
-            </div>
-          </div>
-          <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-white">
-            {INR_FORMATTER.format(wallet)}
-          </p>
-          <p className="mt-2 text-xs text-emerald-300">Available virtual balance (INR)</p>
-        </div>
+      <YearPanel live={livePersonal} best={bestYear} />
 
-        {/* XP Points */}
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">XP Points</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-400/12 text-amber-300">
-              <Zap className="h-4.5 w-4.5" />
-            </div>
-          </div>
-          <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-white">
-            {xp.toLocaleString('en-IN')} <span className="text-base font-medium text-slate-400">XP</span>
-          </p>
-          <div className="mt-3">
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all"
-                style={{ width: `${Math.max(4, levelProgressPct)}%` }}
-              />
-            </div>
-            <p className="mt-1.5 font-mono text-[11px] text-slate-400">
-              {levelProgressXp} / {XP_PER_LEVEL} XP to Level {level + 1}
-            </p>
-          </div>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="flex md:col-span-2 xl:col-span-1">
+          <BestYearCard run={bestYear} />
         </div>
-
-        {/* Level */}
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Current Level</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-400/12 text-indigo-300">
-              <Trophy className="h-4.5 w-4.5" />
-            </div>
-          </div>
-          <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-white">
-            Level {level}
-          </p>
-          <p className="mt-2 text-xs text-indigo-300">
-            {level === 1 ? 'Financial Explorer' : `Tier ${level} Strategist`}
-          </p>
-        </div>
-
-        {/* Badges Earned */}
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Badges Earned</span>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-400/12 text-sky-300">
-              <Award className="h-4.5 w-4.5" />
-            </div>
-          </div>
-          <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-white">
-            {badges.length}
-          </p>
-          <p className="mt-2 text-xs text-slate-400">
-            {badges.length === 0 ? 'Complete challenges to unlock' : 'Achievements unlocked'}
-          </p>
-        </div>
+        <ShopPanel live={liveShop} last={lastShop} />
+        <LearningPanel lessons={lessons} entries={leaders} badges={profile?.badges || []} />
       </div>
 
-      {/* Badges & Recent Activities */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Badges Panel */}
-        <section className="glass-panel rounded-3xl p-6 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Award className="h-5 w-5 text-amber-300" />
-              <h2 className="font-display text-lg font-bold text-white">Badges</h2>
-            </div>
-            <span className="font-mono text-xs text-slate-400">{badges.length} unlocked</span>
-          </div>
-
-          {badges.length === 0 ? (
-            <div className="mt-5 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-6 text-center">
-              <Sparkles className="mx-auto h-7 w-7 text-slate-500" />
-              <p className="mt-3 text-sm font-semibold text-slate-200">No badges earned yet</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                Your earned financial literacy and entrepreneurship badges will appear here as you
-                complete upcoming simulations and learning modules.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              {badges.map((badge, index) => {
-                const label = typeof badge === 'string' ? badge : badge?.name || `Badge ${index + 1}`;
-                const desc = typeof badge === 'object' ? badge?.description : '';
-                return (
-                  <div
-                    key={`${label}-${index}`}
-                    className="rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] p-3.5"
-                  >
-                    <p className="text-xs font-semibold text-amber-200">{label}</p>
-                    {desc && <p className="mt-1 text-[11px] text-slate-400">{desc}</p>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* Recent Activities Panel */}
-        <section className="glass-panel rounded-3xl p-6 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Activity className="h-5 w-5 text-emerald-300" />
-              <h2 className="font-display text-lg font-bold text-white">Recent Activities</h2>
-            </div>
-            <span className="font-mono text-xs text-slate-400">
-              {recentActivities.length} {recentActivities.length === 1 ? 'entry' : 'entries'}
-            </span>
-          </div>
-
-          {recentActivities.length === 0 ? (
-            <div className="mt-5 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-6 text-center">
-              <Clock className="mx-auto h-7 w-7 text-slate-500" />
-              <p className="mt-3 text-sm font-semibold text-slate-200">No recent activities yet</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                Your profile is initialized with ₹30,000 and Level 1. Every transaction, lesson, and
-                business decision you make will be logged here.
-              </p>
-            </div>
-          ) : (
-            <ul className="mt-5 space-y-3">
-              {recentActivities.map((item, index) => {
-                const title =
-                  typeof item === 'string' ? item : item?.title || item?.description || 'Activity';
-                const timestamp = typeof item === 'object' ? item?.timestamp || item?.createdAt : null;
-                const amount = typeof item === 'object' && typeof item?.amount === 'number' ? item.amount : null;
-
-                return (
-                  <li
-                    key={item?.id || `${title}-${index}`}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-white/[0.02] px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">{title}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                        {formatActivityTime(timestamp)}
-                      </p>
-                    </div>
-                    {amount !== null && (
-                      <span
-                        className={`shrink-0 font-mono text-xs font-semibold ${
-                          amount >= 0 ? 'text-emerald-300' : 'text-rose-300'
-                        }`}
-                      >
-                        {amount >= 0 ? '+' : ''}
-                        {INR_FORMATTER.format(amount)}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      {/* Live Top-10 Leaderboard */}
-      <LeaderboardCard
-        refreshKey={leaderboardRefreshKey}
-        title="Top 10 Leaderboard"
-        subtitle="See how your XP and level rank across MoneyVerse learners."
-      />
-
-      {/* Workspace Navigation Shortcuts */}
-      <section>
-        <h2 className="font-display text-lg font-bold text-white">Explore MoneyVerse Modules</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {QUICK_MODULES.map((mod) => {
-            const Icon = mod.icon;
-            return (
-              <Link
-                key={mod.to}
-                to={mod.to}
-                className="glass-panel group flex flex-col justify-between rounded-3xl p-5 transition hover:-translate-y-0.5 hover:border-white/25"
-              >
-                <div>
-                  <div className={`inline-flex h-10 w-10 items-center justify-center rounded-xl border ${mod.accent}`}>
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <h3 className="mt-4 font-display text-base font-bold text-white">{mod.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{mod.description}</p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-300 group-hover:text-emerald-200">
-                  Open section
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
+      <ActivityCard activities={activities} />
     </div>
   );
 }

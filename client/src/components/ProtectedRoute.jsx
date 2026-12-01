@@ -8,10 +8,10 @@ export default function ProtectedRoute() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#060913] text-slate-200">
+      <div className="flex min-h-screen items-center justify-center bg-sunken text-ink">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
-          <p className="text-sm text-slate-400">Verifying your MoneyVerse session...</p>
+          <Loader2 className="h-7 w-7 animate-spin text-green" />
+          <p className="text-sm text-muted">Verifying your MoneyVerse session...</p>
         </div>
       </div>
     );

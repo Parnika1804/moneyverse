@@ -1,4 +1,3 @@
-import { BarChart3, TrendingUp } from 'lucide-react';
 import {
   Area,
   AreaChart,
@@ -16,13 +15,13 @@ import { formatINR } from '../personal/formatters';
 function BusinessChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-xl border border-slate-700/80 bg-[#0b1222]/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md">
-      <p className="font-mono text-[11px] uppercase tracking-wider text-slate-400">{label}</p>
+    <div className="rounded-2xl border border-line bg-sunken px-3.5 py-2.5 shadow-xl ">
+      <p className="num text-[0.75rem] text-muted">{label}</p>
       <div className="mt-1.5 space-y-1">
         {payload.map((item) => (
-          <div key={item.dataKey} className="flex items-center justify-between gap-4 text-xs">
+          <div key={item.dataKey} className="flex items-center justify-between gap-4 text-[0.8125rem]">
             <span style={{ color: item.color }}>{item.name}</span>
-            <span className="font-mono font-semibold text-white">{formatINR(item.value)}</span>
+            <span className="num font-semibold text-ink">{formatINR(item.value)}</span>
           </div>
         ))}
       </div>
@@ -48,20 +47,19 @@ export default function BusinessCharts({ history = [] }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Cash Balance & Weekly Profit */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <section className="open-section">
         <div className="flex items-center gap-2.5">
-          <TrendingUp className="h-5 w-5 text-emerald-300" />
           <div>
-            <h3 className="font-display text-base font-bold text-white">
-              Remaining Cash &amp; Weekly Profit
+            <h3 className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+              Cash and Weekly Profit
             </h3>
-            <p className="text-xs text-slate-400">Server-verified cash balance and P&amp;L</p>
+            <p className="mt-0.5 text-[0.9375rem] text-muted">Cash in hand and profit each week</p>
           </div>
         </div>
 
         {cashProfitSeries.length === 0 ? (
-          <div className="mt-6 flex h-56 items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 text-center text-xs text-slate-400">
-            Submit Week 1 decisions to view your cash flow and profit trajectory.
+          <div className="mt-6 flex h-56 items-center justify-center rounded-2xl border border-dashed border-line bg-sunken px-4 text-center text-[0.8125rem] text-muted">
+            Play Week 1 to see this chart.
           </div>
         ) : (
           <div className="mt-5 h-60 w-full">
@@ -69,18 +67,18 @@ export default function BusinessCharts({ history = [] }) {
               <AreaChart data={cashProfitSeries} margin={{ top: 8, right: 8, left: -6, bottom: 0 }}>
                 <defs>
                   <linearGradient id="bizCashGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#38bdf8" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#38bdf8" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#2f7a4c" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#2f7a4c" stopOpacity={0.02} />
                   </linearGradient>
                   <linearGradient id="bizProfitGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#2f7a4c" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#2f7a4c" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="rgba(148,163,184,0.1)" strokeDasharray="4 4" vertical={false} />
-                <XAxis dataKey="label" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
+                <CartesianGrid stroke="#e4e2dc" strokeDasharray="4 4" vertical={false} />
+                <XAxis dataKey="label" stroke="#64615a" fontSize={12} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#64615a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
@@ -91,16 +89,16 @@ export default function BusinessCharts({ history = [] }) {
                 <Area
                   type="monotone"
                   dataKey="remainingCash"
-                  name="Remaining Cash"
-                  stroke="#38bdf8"
+                  name="Cash"
+                  stroke="#2f7a4c"
                   strokeWidth={2}
                   fill="url(#bizCashGrad)"
                 />
                 <Area
                   type="monotone"
                   dataKey="profit"
-                  name="Weekly Profit/Loss"
-                  stroke="#10b981"
+                  name="Weekly profit"
+                  stroke="#2f7a4c"
                   strokeWidth={2}
                   fill="url(#bizProfitGrad)"
                 />
@@ -111,29 +109,28 @@ export default function BusinessCharts({ history = [] }) {
       </section>
 
       {/* Revenue vs Expenses */}
-      <section className="glass-panel rounded-3xl p-5 sm:p-6">
+      <section className="open-section">
         <div className="flex items-center gap-2.5">
-          <BarChart3 className="h-5 w-5 text-indigo-300" />
           <div>
-            <h3 className="font-display text-base font-bold text-white">
-              Weekly Revenue vs. Expenses
+            <h3 className="text-[1.25rem] font-medium tracking-[-0.02em] text-ink">
+              Revenue and Costs Each Week
             </h3>
-            <p className="text-xs text-slate-400">Sales revenue, total expenses &amp; marketing spend</p>
+            <p className="mt-0.5 text-[0.9375rem] text-muted">Money in against money out</p>
           </div>
         </div>
 
         {revExpSeries.length === 0 ? (
-          <div className="mt-6 flex h-56 items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] px-4 text-center text-xs text-slate-400">
-            Your weekly revenue and expense comparison will populate after Week 1.
+          <div className="mt-6 flex h-56 items-center justify-center rounded-2xl border border-dashed border-line bg-sunken px-4 text-center text-[0.8125rem] text-muted">
+            Play Week 1 to see this chart.
           </div>
         ) : (
           <div className="mt-5 h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={revExpSeries} margin={{ top: 8, right: 8, left: -6, bottom: 0 }}>
-                <CartesianGrid stroke="rgba(148,163,184,0.1)" strokeDasharray="4 4" vertical={false} />
-                <XAxis dataKey="label" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
+                <CartesianGrid stroke="#e4e2dc" strokeDasharray="4 4" vertical={false} />
+                <XAxis dataKey="label" stroke="#64615a" fontSize={12} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#64748b"
+                  stroke="#64615a"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
@@ -141,9 +138,9 @@ export default function BusinessCharts({ history = [] }) {
                 />
                 <Tooltip content={<BusinessChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                <Bar dataKey="revenue" name="Revenue" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="expenses" name="Total Expenses" fill="#fb7185" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="marketingCost" name="Marketing" fill="#818cf8" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="revenue" name="Revenue" fill="#2f7a4c" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="expenses" name="Costs" fill="#e98a7f" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="marketingCost" name="Marketing" fill="#b9b5ad" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

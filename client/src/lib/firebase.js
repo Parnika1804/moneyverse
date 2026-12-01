@@ -19,7 +19,20 @@ export const missingFirebaseEnvVars = REQUIRED_KEYS.filter(
   ([, value]) => !value || String(value).trim() === '' || String(value).startsWith('your-'),
 ).map(([key]) => key);
 
-export const isFirebaseConfigured = missingFirebaseEnvVars.length === 0;
+// Development-only design preview: a stand-in signed-in student, paired with a
+// server started with MONEYVERSE_PREVIEW=1. Never active in production builds.
+export const isPreviewMode = import.meta.env.DEV && import.meta.env.VITE_MONEYVERSE_PREVIEW === '1';
+
+export const previewUser = isPreviewMode
+  ? {
+      uid: 'preview-student',
+      email: 'aarav@example.com',
+      displayName: 'Aarav Mehta',
+      getIdToken: async () => 'moneyverse-preview',
+    }
+  : null;
+
+export const isFirebaseConfigured = !isPreviewMode && missingFirebaseEnvVars.length === 0;
 
 let firebaseApp = null;
 let auth = null;

@@ -1,69 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  Award,
-  Crown,
-  Loader2,
-  Medal,
-  RefreshCw,
-  Trophy,
-  Users,
-  Zap,
-} from 'lucide-react';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { fetchLeaderboard } from '../../lib/api';
 
-function RankBadge({ rank }) {
-  if (rank === 1) {
-    return (
-      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/15 text-amber-300">
-        <Crown className="h-4 w-4" />
-      </span>
-    );
-  }
-  if (rank === 2) {
-    return (
-      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-300/35 bg-slate-300/15 text-slate-200">
-        <Medal className="h-4 w-4" />
-      </span>
-    );
-  }
-  if (rank === 3) {
-    return (
-      <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-orange-400/35 bg-orange-400/15 text-orange-300">
-        <Medal className="h-4 w-4" />
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] font-mono text-xs font-semibold text-slate-300">
-      #{rank}
-    </span>
-  );
-}
-
-export default function LeaderboardCard({ refreshKey = 0, title = 'Top 10 Leaderboard', subtitle }) {
+export default function LeaderboardCard({ refreshKey = 0, title = 'Leaderboard', subtitle = 'Top 10 by XP', plain = false }) {
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  const loadLeaderboard = useCallback(async (isManual = false) => {
-    if (isManual) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const load = useCallback(async (manual = false) => {
+    if (manual) setRefreshing(true);
+    else setLoading(true);
     setError('');
-
     try {
       const data = await fetchLeaderboard();
       setEntries(Array.isArray(data?.leaderboard) ? data.leaderboard : []);
     } catch (err) {
-      setError(
-        err?.response?.data?.error ||
-          err?.message ||
-          'Unable to load the MoneyVerse leaderboard.',
-      );
+      setError(err?.response?.data?.error || err?.message || 'We couldn’t load the leaderboard.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -71,107 +24,93 @@ export default function LeaderboardCard({ refreshKey = 0, title = 'Top 10 Leader
   }, []);
 
   useEffect(() => {
-    loadLeaderboard(false);
-  }, [loadLeaderboard, refreshKey]);
+    load(false);
+  }, [load, refreshKey]);
+
+  const topXp = Math.max(1, ...entries.map((e) => e.xp || 0));
 
   return (
-    <section className="glass-panel rounded-3xl p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <Trophy className="h-5 w-5 text-amber-300" />
-          <div>
-            <h2 className="font-display text-lg font-bold text-white">{title}</h2>
-            <p className="text-xs text-slate-400">
-              {subtitle || 'Top 10 learners ranked by server-verified XP.'}
+    <section className={plain ? 'panel-lilac relative isolate overflow-hidden rounded-[2rem] p-6 text-[#2f2563] sm:p-10' : 'rounded-[1.75rem] bg-canvas p-6 sm:p-8'}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2">
+        <h2 className="text-[1.5rem] font-medium tracking-[-0.025em]">{title}</h2>
+        {(() => {
+          const me = entries.find((e) => e.isCurrentUser);
+          const ahead = me ? entries.find((e) => e.rank === me.rank - 1) : null;
+          if (!me) return subtitle ? <p className="text-[0.9375rem]">{subtitle}</p> : null;
+          return (
+            <p className="num text-[0.9375rem]">
+              You’re {me.rank === 1 ? 'first' : `No. ${me.rank}`}
+              {ahead ? ` · ${(ahead.xp - me.xp).toLocaleString('en-IN')} XP behind ${ahead.displayName.split(' ')[0]}` : ''}
             </p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => loadLeaderboard(true)}
-          disabled={loading || refreshing}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+          );
+        })()}
       </div>
 
       {error && (
-        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <span>{error}</span>
+        <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-2xl bg-loss-soft p-3.5 text-[0.875rem] text-loss">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          {error}
         </div>
       )}
 
       {loading ? (
-        <div className="mt-6 flex items-center justify-center py-10 text-sm text-slate-400">
-          <Loader2 className="mr-2.5 h-5 w-5 animate-spin text-emerald-400" />
-          Loading leaderboard rankings...
-        </div>
+        <p className="flex items-center gap-2.5 py-10 text-[0.9375rem] text-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-green" /> Loading…
+        </p>
       ) : entries.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
-          <Users className="mx-auto h-7 w-7 text-slate-500" />
-          <p className="mt-3 text-sm font-semibold text-slate-200">No leaderboard rankings yet</p>
-          <p className="mt-1 text-xs text-slate-400">
-            Complete a Learning Hub quiz to earn XP and appear on the leaderboard.
-          </p>
-        </div>
+        <p className="py-8 text-[0.9375rem] text-muted">No one has XP yet. Finish a quiz to be first.</p>
       ) : (
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-[460px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-white/8 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                <th className="pb-3 pr-3">Rank</th>
-                <th className="pb-3 pr-3">Learner</th>
-                <th className="pb-3 pr-3 text-right">Level</th>
-                <th className="pb-3 pr-3 text-right">Badges</th>
-                <th className="pb-3 text-right">XP</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/6">
-              {entries.map((entry) => (
-                <tr
-                  key={`${entry.rank}-${entry.displayName}-${entry.xp}`}
-                  className={
-                    entry.isCurrentUser
-                      ? 'bg-emerald-400/[0.09] text-white'
-                      : 'text-slate-200 transition hover:bg-white/[0.02]'
-                  }
-                >
-                  <td className="py-3 pr-3">
-                    <RankBadge rank={entry.rank} />
-                  </td>
-                  <td className="py-3 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">{entry.displayName}</span>
-                      {entry.isCurrentUser && (
-                        <span className="rounded-full border border-emerald-400/35 bg-emerald-400/15 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-emerald-200">
-                          You
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-3 pr-3 text-right font-mono text-xs text-indigo-300">
-                    Lv {entry.level}
-                  </td>
-                  <td className="py-3 pr-3 text-right">
-                    <span className="inline-flex items-center gap-1 font-mono text-xs text-amber-300">
-                      <Award className="h-3.5 w-3.5" />
-                      {entry.badgesCount}
-                    </span>
-                  </td>
-                  <td className="py-3 text-right">
-                    <span className="inline-flex items-center gap-1 font-mono text-sm font-bold text-emerald-300">
-                      <Zap className="h-3.5 w-3.5" />
-                      {entry.xp.toLocaleString('en-IN')}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-6 grid gap-10 lg:grid-cols-[auto_1fr] lg:items-end lg:gap-16">
+          {/* Podium: top three stand on blocks sized by their XP */}
+          <ol className={`flex items-end justify-center gap-3 lg:justify-start ${plain ? "-mb-6 sm:-mb-10" : ""}`} aria-label="Top three">
+            {[1, 0, 2].map((idx) => {
+              const e = entries[idx];
+              if (!e) return null;
+              const place = idx + 1;
+              const h = [0, 150, 112, 84][place];
+              const initials = e.displayName.split(/\s+/).map((w) => w[0]).slice(0, 2).join('');
+              return (
+                <li key={e.rank} className="flex w-24 flex-col items-center sm:w-28">
+                  <span
+                    className={`grid h-14 w-14 place-items-center rounded-full text-[1.0625rem] font-medium ${
+                      e.isCurrentUser ? 'bg-ink text-white' : place === 1 ? 'bg-amber text-ink' : 'bg-white text-ink'
+                    }`}
+                  >
+                    {initials}
+                  </span>
+                  <span className="mt-2 max-w-full truncate text-[0.9375rem] text-ink">{e.isCurrentUser ? 'You' : e.displayName.split(' ')[0]}</span>
+                  <span className="num text-[0.8125rem] text-[#7a3705]">{e.xp.toLocaleString('en-IN')} XP</span>
+                  <span
+                    className={`mt-3 flex w-full items-start justify-center rounded-t-[1rem] pt-3 ${
+                      place === 1 ? 'bg-amber' : place === 2 ? 'bg-[#f5a868]' : 'bg-[#f8c79d]'
+                    }`}
+                    style={{ height: `${h}px`, animationDelay: `${200 + place * 120}ms` }}
+                  >
+                    <span className="figure text-[2rem] leading-none text-ink">{place}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+
+          {/* Everyone else: a race of bars, your bar highlighted */}
+          <ol className="space-y-2.5" aria-label="Everyone else">
+            {entries.slice(3).map((e, i) => (
+              <li key={`${e.rank}-${e.displayName}`} className="grid grid-cols-[1.5rem_6rem_1fr_3.5rem] items-center gap-2.5 text-[0.9375rem] sm:grid-cols-[1.75rem_7.5rem_1fr_4.5rem] sm:gap-3">
+                <span className="num">{e.rank}</span>
+                <span className={`truncate ${e.isCurrentUser ? 'font-semibold' : ''}`}>
+                  {e.isCurrentUser ? 'You' : e.displayName}
+                </span>
+                <span className="h-3 overflow-hidden rounded-full bg-white/60">
+                  <span
+                    className={`block h-full rounded-full ${e.isCurrentUser ? 'bg-amber' : 'bg-[#2f2563]/35'}`}
+                    style={{ width: `${Math.max(3, (e.xp / topXp) * 100)}%`, animationDelay: `${300 + i * 60}ms` }}
+                  />
+                </span>
+                <span className={`num text-right ${e.isCurrentUser ? 'font-semibold' : ''}`}>{e.xp.toLocaleString('en-IN')}</span>
+              </li>
+            ))}
+          </ol>
         </div>
       )}
     </section>

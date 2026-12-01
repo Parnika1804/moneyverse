@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { auth } from './firebase';
+import { auth, previewUser } from './firebase';
 
 function resolveApiBaseUrl(rawUrl) {
   if (typeof rawUrl !== 'string' || rawUrl.trim().length === 0) {
@@ -25,7 +25,7 @@ api.interceptors.request.use(async (config) => {
     return config;
   }
 
-  const currentUser = auth?.currentUser;
+  const currentUser = previewUser || auth?.currentUser;
   if (currentUser) {
     const idToken = await currentUser.getIdToken();
     config.headers = config.headers || {};

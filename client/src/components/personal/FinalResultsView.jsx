@@ -1,14 +1,7 @@
-import {
-  ArrowLeft,
-  Award,
-  CreditCard,
-  PiggyBank,
-  Play,
-  TrendingUp,
-  Trophy,
-  Wallet,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import FinancialCharts from './FinancialCharts';
+import YearStrip from './YearStrip';
+import Silk from '../Silk';
 import MonthTimeline from './MonthTimeline';
 import { formatINR } from './formatters';
 
@@ -16,178 +9,150 @@ function getGradeSummary(grade) {
   switch (grade) {
     case 'A+':
       return {
-        headline: 'Outstanding Financial Mastery',
+        headline: 'Every Month Under Control',
         summary:
-          'You balanced disciplined monthly saving, smart expense control, and strong debt management across all 12 months.',
-        pillClass: 'border-emerald-400/40 bg-emerald-400/15 text-emerald-200',
+          'You saved every month, kept spending under salary and cleared your debt.',
+        pillClass: 'border-green/25 bg-green-soft text-green-deep',
       };
     case 'A':
       return {
-        headline: 'Strong Financial Resilience',
+        headline: 'A Strong Year',
         summary:
-          'You built healthy reserves and absorbed unexpected shocks effectively while steadily growing your net worth.',
-        pillClass: 'border-emerald-400/35 bg-emerald-400/12 text-emerald-200',
+          'Your savings covered the surprises and net worth grew most months.',
+        pillClass: 'border-green/25 bg-green-soft text-green-deep',
       };
     case 'B':
       return {
-        headline: 'Solid Financial Foundation',
+        headline: 'A Steady Year',
         summary:
-          'You stayed on track through the year. Increasing your emergency savings buffer or paying down debt sooner can push you into the A tier.',
-        pillClass: 'border-sky-400/35 bg-sky-400/12 text-sky-200',
+          'You finished ahead. A bigger cushion or earlier repayments would have reached an A.',
+        pillClass: 'border-line bg-sunken text-ink-2',
       };
     case 'C':
       return {
-        headline: 'Developing Financial Habits',
+        headline: 'A Year With Leaks',
         summary:
-          'Unexpected costs or debt interest slowed down your net worth growth. Try reserving a steady savings percentage early in the year.',
-        pillClass: 'border-amber-400/35 bg-amber-400/12 text-amber-200',
+          'Surprise bills and interest ate into your growth. Save a fixed share from Month 1 next time.',
+        pillClass: 'border-amber/30 bg-amber-soft text-amber-deep',
       };
     default:
       return {
-        headline: 'Room to Strengthen Cash Flow',
+        headline: 'A Hard Year',
         summary:
-          'High expenses or compounding 2% monthly debt interest created pressure. Replay with a larger emergency fund and tighter spending cap.',
-        pillClass: 'border-rose-400/35 bg-rose-400/12 text-rose-200',
+          'Spending and 2% monthly interest outran your salary. Try again with a smaller spending budget.',
+        pillClass: 'border-loss/25 bg-loss-soft text-loss',
       };
   }
+}
+
+/** One or two plain sentences built from this student's own year. */
+function storyOfTheYear(run) {
+  const inr = (n) => formatINR(Math.round(n));
+  const history = run.history || [];
+  const state = run.state || {};
+  const interest = history.reduce((sum, m) => sum + (m.breakdown?.interestAccrued || 0), 0);
+  const interestMonths = history.filter((m) => (m.breakdown?.interestAccrued || 0) > 0).length;
+  const worst = history
+    .filter((m) => m.event && m.event.impactType !== 'income')
+    .sort((a, b) => (b.event.amount || 0) - (a.event.amount || 0))[0];
+
+  const parts = [`You finished with ${inr(state.netWorth)} in net worth and ${inr(state.savings)} saved.`];
+  if (interest > 0) {
+    parts.push(
+      `Interest cost you ${inr(interest)} over ${interestMonths} month${interestMonths === 1 ? '' : 's'}${
+        state.debt > 0 ? `, and you still owe ${inr(state.debt)}` : ''
+      }.`,
+    );
+  } else {
+    parts.push('You never paid a rupee of interest.');
+  }
+  if (worst) parts.push(`The biggest surprise was in Month ${worst.month}: ${worst.event.title.toLowerCase()}, ${inr(worst.event.amount)}.`);
+  return parts.join(' ');
 }
 
 export default function FinalResultsView({ run, onStartNew, onBackToLobby, starting }) {
   if (!run) return null;
 
   const { state, score, grade, history = [], durationMonths = 12, monthsCompleted = 12 } = run;
-  const feedback = getGradeSummary(grade);
+  const feedback = { ...getGradeSummary(grade), summary: storyOfTheYear(run) };
 
   return (
     <div className="space-y-6">
-      {/* Top Action Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBackToLobby}
-          className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.08]"
-        >
+        <button type="button" onClick={onBackToLobby} className="btn btn-ghost -ml-3">
           <ArrowLeft className="h-4 w-4" />
-          All Simulation Runs
+          All years
         </button>
-
-        <button
-          type="button"
-          onClick={onStartNew}
-          disabled={starting}
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-5 py-2.5 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300 disabled:opacity-50"
-        >
-          <Play className="h-3.5 w-3.5" />
-          {starting ? 'Starting New Run...' : 'Start New Simulation'}
+        <button type="button" onClick={onStartNew} disabled={starting} className="btn btn-primary pr-5">
+          {starting ? 'Starting…' : 'Start a new year'}
+          <span className="chip-arrow">
+            <ArrowRight className="h-4 w-4" />
+          </span>
         </button>
       </div>
 
-      {/* Hero Score & Grade Banner */}
-      <section className="glass-panel relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:p-10">
-        <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-emerald-500/15 blur-[90px]" />
-
-        <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-              <Trophy className="h-3.5 w-3.5" />
-              12-Month Simulation Complete
-            </div>
-
-            <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-              {feedback.headline}
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-300">{feedback.summary}</p>
-
-            {/* Score Progress Bar */}
-            <div className="mt-6 max-w-md">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-400">Financial Health Score</span>
-                <span className="font-mono font-semibold text-white">{score} / 100</span>
-              </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-sky-400 transition-all duration-500"
-                  style={{ width: `${Math.max(4, Math.min(100, score))}%` }}
-                />
-              </div>
-            </div>
+      <section className="panel-sage relative isolate overflow-hidden rounded-[1.75rem] p-6 text-[#20402a] sm:p-8 lg:p-10">
+        <Silk tone="sage" seed={4} strands={90} fold={1.4} className="absolute inset-0 -z-10 h-full w-full opacity-85" />
+        <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-start">
+          <div className="max-w-[40rem]">
+            <h1 className="text-[2rem] font-medium leading-[1.05] tracking-[-0.035em] sm:text-[2.75rem]">{feedback.headline}</h1>
+            <p className="mt-4 text-[1.0625rem] leading-relaxed">{feedback.summary}</p>
           </div>
-
-          {/* Grade Badge */}
-          <div className="flex shrink-0 items-center gap-5 self-start rounded-3xl border border-white/10 bg-[#070c18]/90 px-7 py-6 lg:self-center">
-            <div className="text-center">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-slate-400">Grade</p>
-              <div
-                className={`mt-2 inline-flex h-18 w-18 items-center justify-center rounded-2xl border font-display text-3xl font-extrabold ${feedback.pillClass}`}
-              >
-                {grade}
-              </div>
-            </div>
-            <div className="border-l border-white/10 pl-5">
-              <p className="font-mono text-[11px] uppercase tracking-widest text-slate-400">Score</p>
-              <p className="mt-1 font-mono text-4xl font-bold text-white">{score}</p>
-              <p className="mt-1 inline-flex items-center gap-1 text-xs text-emerald-300">
-                <Award className="h-3.5 w-3.5" />
-                Verified by Server
-              </p>
-            </div>
+          <div className="shrink-0 text-right max-lg:text-left">
+            <p className="text-[6rem] font-light leading-[0.85] tracking-[-0.05em]">{grade}</p>
+            <p className="num mt-2 text-[1rem]">health score {score} / 100</p>
           </div>
+        </div>
+        <div className="mt-10">
+          <YearStrip history={history} total={durationMonths} />
         </div>
       </section>
 
-      {/* Final Financial Snapshot Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Final Wallet</span>
-            <Wallet className="h-4.5 w-4.5 text-sky-300" />
-          </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-white">{formatINR(state?.wallet)}</p>
-          <p className="mt-1 text-xs text-slate-400">Liquid cash remaining</p>
-        </div>
-
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Final Savings</span>
-            <PiggyBank className="h-4.5 w-4.5 text-emerald-300" />
-          </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-emerald-300">
-            {formatINR(state?.savings)}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">Accumulated reserve</p>
-        </div>
-
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Final Debt</span>
-            <CreditCard className="h-4.5 w-4.5 text-rose-300" />
-          </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-rose-300">{formatINR(state?.debt)}</p>
-          <p className="mt-1 text-xs text-slate-400">Outstanding loan balance</p>
-        </div>
-
-        <div className="glass-panel rounded-3xl p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-400">Final Net Worth</span>
-            <TrendingUp className="h-4.5 w-4.5 text-indigo-300" />
-          </div>
-          <p className="mt-3 font-mono text-2xl font-bold text-white">
-            {formatINR(state?.netWorth)}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">Server-calculated net worth</p>
-        </div>
-      </div>
+      <section aria-labelledby="ended-heading" className="open-section">
+        {(() => {
+          const wallet = Math.max(0, state?.wallet ?? 0);
+          const savings = Math.max(0, state?.savings ?? 0);
+          const debt = Math.max(0, state?.debt ?? 0);
+          const total = wallet + savings || 1;
+          return (
+            <>
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2 id="ended-heading" className="text-[1.25rem] font-medium tracking-[-0.02em]">
+                  Where Your Money Ended Up
+                </h2>
+                <p className="num text-[1rem] text-ink-2">
+                  net worth <span className="figure text-[1.5rem] text-ink">{formatINR(state?.netWorth)}</span>
+                </p>
+              </div>
+              <div className="mt-5 flex h-14 overflow-hidden rounded-[1rem]" role="img" aria-label={`Wallet ${formatINR(wallet)}, savings ${formatINR(savings)}, debt ${formatINR(debt)}`}>
+                <span className="fill-x h-full bg-ink" style={{ width: `${(wallet / total) * 100}%` }} />
+                <span className="fill-x h-full border-l-2 border-[#f1efea] bg-green [animation-delay:150ms]" style={{ width: `${(savings / total) * 100}%` }} />
+              </div>
+              {debt > 0 && (
+                <div className="mt-1.5 flex justify-end">
+                  <span className="fill-x h-2.5 rounded-full bg-loss [animation-delay:300ms]" style={{ width: `${Math.max(1.5, (debt / total) * 100)}%` }} />
+                </div>
+              )}
+              <ul className="num mt-4 flex flex-wrap gap-x-8 gap-y-2 text-[0.9375rem]">
+                <li className="flex items-center gap-2 text-ink-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-ink" aria-hidden="true" /> Wallet <span className="text-ink">{formatINR(wallet)}</span>
+                </li>
+                <li className="flex items-center gap-2 text-ink-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-green" aria-hidden="true" /> Savings <span className="text-green-deep">{formatINR(savings)}</span>
+                </li>
+                <li className="flex items-center gap-2 text-ink-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-loss" aria-hidden="true" /> Still owed <span className={debt > 0 ? 'text-loss' : 'text-ink'}>{formatINR(debt)}</span>
+                </li>
+              </ul>
+            </>
+          );
+        })()}
+      </section>
 
       {/* Charts & Full 12-Month Timeline */}
       <FinancialCharts history={history} />
 
-      <MonthTimeline
-        durationMonths={durationMonths}
-        monthsCompleted={monthsCompleted}
-        currentMonth={durationMonths}
-        completed={true}
-        history={history}
-      />
+      <MonthTimeline history={history} />
     </div>
   );
 }

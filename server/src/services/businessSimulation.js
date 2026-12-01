@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { getDb } from '../config/firebase.js';
+import { buildPlayReward } from './playRewards.js';
 
 export const BUSINESS_SIMULATION_CONFIG = Object.freeze({
   STARTING_WEEK: 1,
@@ -664,6 +665,7 @@ export async function stepBusinessSimulation(uid, rawBody) {
     .doc(normalizedRunId);
 
   let stepOutput = null;
+  let reward = { xpAwarded: 0, newlyEarnedBadges: [] };
 
   await db.runTransaction(async (transaction) => {
     const runSnap = await transaction.get(runRef);
@@ -674,6 +676,8 @@ export async function stepBusinessSimulation(uid, rawBody) {
 
     const runData = runSnap.data();
     assertBusinessRunOwnership(uid, runData);
+    const userRef = db.collection(USERS_COLLECTION).doc(uid);
+    const userSnap = await transaction.get(userRef);
 
     if (runData.completed) {
       throw new BusinessSimulationError('Business simulation run is already completed.', 409);
@@ -705,6 +709,15 @@ export async function stepBusinessSimulation(uid, rawBody) {
       history: [...currentHistory, stepOutput.weekResult],
       updatedAt: FieldValue.serverTimestamp(),
     });
+
+    reward = buildPlayReward({
+      existing: userSnap.exists ? userSnap.data() || {} : {},
+      kind: 'week',
+      step: stepOutput.weeksCompleted,
+      completed: stepOutput.completed,
+      label: `your ${(stepOutput.state.businessName || 'shop').toLowerCase()}`,
+    });
+    transaction.set(userRef, { ...reward.fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
 
   return {
@@ -717,6 +730,8 @@ export async function stepBusinessSimulation(uid, rawBody) {
     breakdown: stepOutput.weekResult.breakdown,
     score: stepOutput.score,
     grade: stepOutput.grade,
+    xpAwarded: reward.xpAwarded,
+    newlyEarnedBadges: reward.newlyEarnedBadges,
     weeksCompleted: stepOutput.weeksCompleted,
     completed: stepOutput.completed,
   };
