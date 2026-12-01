@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import AuthShell, { Field, FormError, PasswordField } from '../components/AuthShell';
 
@@ -79,14 +79,9 @@ export default function LoginPage() {
           autoComplete="current-password"
         />
         <FormError>{error}</FormError>
-        <button type="submit" disabled={submitting || !isFirebaseConfigured} className="btn btn-primary w-full pr-5">
+        <button type="submit" disabled={submitting || !isFirebaseConfigured} className="btn btn-primary w-full">
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {submitting ? 'Logging in…' : 'Log in'}
-          {!submitting && (
-            <span className="chip-arrow">
-              <ArrowRight className="h-4 w-4" />
-            </span>
-          )}
         </button>
       </form>
     </AuthShell>
