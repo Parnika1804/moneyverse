@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import {
   fetchPersonalHistory,
+  peekApiCache,
   startPersonalSimulation,
   stepPersonalSimulation,
 } from '../lib/api';
@@ -200,8 +201,11 @@ function MonthPlan({ state, savingsPercentage, spendingBudget, loanAmount, repay
 }
 
 export default function PersonalFinancePage() {
-  const [runs, setRuns] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  const [runs, setRuns] = useState(() => {
+    const cached = peekApiCache('/personal/history');
+    return Array.isArray(cached?.runs) ? cached.runs : [];
+  });
+  const [historyLoading, setHistoryLoading] = useState(() => !peekApiCache('/personal/history'));
   const [historyError, setHistoryError] = useState('');
 
   const [activeRun, setActiveRun] = useState(null);
@@ -225,7 +229,7 @@ export default function PersonalFinancePage() {
   const startLockRef = useRef(false);
 
   const loadRuns = useCallback(async () => {
-    setHistoryLoading(true);
+    if (!peekApiCache('/personal/history')) setHistoryLoading(true);
     setHistoryError('');
     try {
       const data = await fetchPersonalHistory();

@@ -19,7 +19,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { fetchLessons, fetchProfile, submitLessonQuiz } from '../lib/api';
+import { fetchLessons, fetchProfile, peekApiCache, submitLessonQuiz } from '../lib/api';
 import Silk from '../components/Silk';
 import LeaderboardCard from '../components/learning/LeaderboardCard';
 
@@ -182,14 +182,17 @@ function Chapters({ lessons, mastered, nextId, onOpen }) {
 }
 
 export default function LearningHubPage() {
-  const [lessons, setLessons] = useState([]);
-  const [contentSource, setContentSource] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [lessons, setLessons] = useState(() => {
+    const cached = peekApiCache('/content/lessons');
+    return Array.isArray(cached?.lessons) ? cached.lessons : [];
+  });
+  const [contentSource, setContentSource] = useState(() => peekApiCache('/content/lessons')?.source || '');
+  const [loading, setLoading] = useState(() => !peekApiCache('/content/lessons'));
   const [error, setError] = useState('');
 
   // Live backend profile XP & Level (never calculated on frontend)
-  const [userXp, setUserXp] = useState(null);
-  const [userLevel, setUserLevel] = useState(null);
+  const [userXp, setUserXp] = useState(() => peekApiCache('/profile')?.profile?.xp ?? null);
+  const [userLevel, setUserLevel] = useState(() => peekApiCache('/profile')?.profile?.level ?? null);
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
 
   // Active lesson + quiz interaction state
@@ -202,7 +205,7 @@ export default function LearningHubPage() {
   const submitLockRef = useRef(false);
 
   const loadLearningHub = useCallback(async () => {
-    setLoading(true);
+    if (!peekApiCache('/content/lessons')) setLoading(true);
     setError('');
     try {
       const [lessonsData, profileData] = await Promise.all([

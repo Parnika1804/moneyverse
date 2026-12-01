@@ -46,6 +46,16 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+export function peekApiCache(url, params = null) {
+  const uid = auth?.currentUser?.uid || 'anon';
+  const key = `${uid}:${url}:${JSON.stringify(params)}`;
+  const hit = getCache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    return hit.data;
+  }
+  return null;
+}
+
 async function cachedGet(url, config) {
   const uid = auth?.currentUser?.uid || 'anon';
   const key = `${uid}:${url}:${JSON.stringify(config?.params || null)}`;

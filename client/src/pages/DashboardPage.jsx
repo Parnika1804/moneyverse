@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Award, BookOpen, Loader2, Receipt, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { fetchBusinessHistory, fetchLeaderboard, fetchLessons, fetchPersonalHistory, fetchProfile, initProfile } from '../lib/api';
+import { fetchBusinessHistory, fetchLeaderboard, fetchLessons, fetchPersonalHistory, fetchProfile, initProfile, peekApiCache } from '../lib/api';
 import Silk from '../components/Silk';
 import YearStrip from '../components/personal/YearStrip';
 import { useCountUp } from '../components/ui';
@@ -516,21 +516,28 @@ function ActivityCard({ activities }) {
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [profile, setProfile] = useState(null);
-  const [personalRuns, setPersonalRuns] = useState([]);
-  const [businessRuns, setBusinessRuns] = useState([]);
-  const [leaders, setLeaders] = useState([]);
-  const [lessons, setLessons] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState(() => peekApiCache('/profile')?.profile || null);
+  const [personalRuns, setPersonalRuns] = useState(() => peekApiCache('/personal/history')?.runs || []);
+  const [businessRuns, setBusinessRuns] = useState(() => peekApiCache('/business/history')?.runs || []);
+  const [leaders, setLeaders] = useState(() => peekApiCache('/leaderboard')?.leaderboard || []);
+  const [lessons, setLessons] = useState(() => peekApiCache('/content/lessons')?.lessons || []);
+  const [loading, setLoading] = useState(() => !peekApiCache('/profile'));
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    if (!peekApiCache('/profile')) setLoading(true);
     setError('');
-    try {
-      const data = await fetchProfile();
-      setProfile(data.profile);
-    } catch (err) {
+    const [prof, p, b, l, ls] = await Promise.allSettled([
+      fetchProfile(),
+      fetchPersonalHistory(),
+      fetchBusinessHistory(),
+      fetchLeaderboard(),
+      fetchLessons(),
+    ]);
+    if (prof.status === 'fulfilled') {
+      setProfile(prof.value?.profile || null);
+    } else {
+      const err = prof.reason;
       if (err?.response?.status === 404) {
         try {
           const initialized = await initProfile({ displayName: user?.displayName || '' });
@@ -542,7 +549,6 @@ export default function DashboardPage() {
         setError(err?.response?.data?.error || err?.message || 'We couldn’t load your profile.');
       }
     }
-    const [p, b, l, ls] = await Promise.allSettled([fetchPersonalHistory(), fetchBusinessHistory(), fetchLeaderboard(), fetchLessons()]);
     if (p.status === 'fulfilled') setPersonalRuns(p.value?.runs || []);
     if (b.status === 'fulfilled') setBusinessRuns(b.value?.runs || []);
     if (l.status === 'fulfilled') setLeaders(l.value?.leaderboard || []);

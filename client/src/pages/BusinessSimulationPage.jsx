@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   fetchBusinessHistory,
+  peekApiCache,
   startBusinessSimulation,
   stepBusinessSimulation,
 } from '../lib/api';
@@ -81,8 +82,11 @@ function ShopDetail({ choice }) {
 }
 
 export default function BusinessSimulationPage() {
-  const [runs, setRuns] = useState([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
+  const [runs, setRuns] = useState(() => {
+    const cached = peekApiCache('/business/history');
+    return Array.isArray(cached?.runs) ? cached.runs : [];
+  });
+  const [historyLoading, setHistoryLoading] = useState(() => !peekApiCache('/business/history'));
   const [historyError, setHistoryError] = useState('');
 
   const [selectedType, setSelectedType] = useState('cafe');
@@ -106,7 +110,7 @@ export default function BusinessSimulationPage() {
   const submitLockRef = useRef(false);
 
   const loadRuns = useCallback(async () => {
-    setHistoryLoading(true);
+    if (!peekApiCache('/business/history')) setHistoryLoading(true);
     setHistoryError('');
     try {
       const data = await fetchBusinessHistory();
