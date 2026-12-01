@@ -77,7 +77,7 @@ function AccountChip({ name, path }) {
           <span className="block max-w-[10rem] truncate text-[0.9375rem] text-ink">{name}</span>
           <span className="mt-1 flex items-center gap-2">
             <span className="h-1.5 w-16 overflow-hidden rounded-full bg-amber-soft">
-              <span className="block h-full rounded-full bg-amber" style={{ width: `${Math.max(4, (into / XP_PER_LEVEL) * 100)}%` }} />
+              <span className="block h-full rounded-full bg-amber transition-[width] duration-700 ease-out" style={{ width: `${Math.max(4, (into / XP_PER_LEVEL) * 100)}%` }} />
             </span>
             <span className="num text-[0.75rem] text-amber-deep">{into}/{XP_PER_LEVEL} XP</span>
           </span>
@@ -96,7 +96,7 @@ function AccountChip({ name, path }) {
               </span>
             </p>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-soft">
-              <div className="h-full rounded-full bg-amber" style={{ width: `${(into / XP_PER_LEVEL) * 100}%` }} />
+              <div className="h-full rounded-full bg-amber transition-[width] duration-700 ease-out" style={{ width: `${(into / XP_PER_LEVEL) * 100}%` }} />
             </div>
             <p className="mt-2 text-[0.8125rem] text-muted">
               {XP_PER_LEVEL - into} XP to level {level + 1}
@@ -125,7 +125,7 @@ function TopPill({ to, label, icon: Icon, end, onNavigate }) {
       end={end}
       onClick={onNavigate}
       className={({ isActive }) =>
-        `inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[0.9375rem] transition-colors duration-150 ${
+        `inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-[0.9375rem] transition-all duration-150 active:scale-[0.97] ${
           isActive ? 'bg-ink text-white' : 'text-ink-2 hover:bg-white hover:text-ink'
         }`
       }
@@ -145,13 +145,13 @@ function RailLink({ to, label, icon: Icon, end }) {
       aria-label={label}
       title={label}
       className={({ isActive }) =>
-        `group relative grid h-12 w-12 place-items-center rounded-2xl transition-colors duration-150 ${
+        `group relative grid h-12 w-12 place-items-center rounded-2xl transition-all duration-150 active:scale-[0.95] ${
           isActive ? 'bg-ink text-white' : 'text-muted hover:text-ink'
         }`
       }
     >
       <Icon className="h-[1.375rem] w-[1.375rem]" strokeWidth={2} />
-      <span className="pointer-events-none absolute left-full z-10 ml-3 whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-[0.8125rem] text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute left-full z-10 ml-3 -translate-x-1 whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-[0.8125rem] text-white opacity-0 transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">
         {label}
       </span>
     </NavLink>
@@ -175,7 +175,7 @@ export default function DashboardLayout() {
       <div className="mx-auto max-w-[80rem] pb-12">
         {/* Top bar */}
         <header className="flex items-center gap-3 px-4 py-4 sm:px-6 sm:py-6">
-          <Link to="/" aria-label="MoneyVerse home page" className="mr-2 shrink-0 rounded-xl">
+          <Link to="/" aria-label="MoneyVerse home page" className="mr-2 shrink-0 rounded-xl transition-transform duration-200 hover:scale-105 active:scale-95">
             <LogoMark className="h-10 w-10" />
           </Link>
 
@@ -200,7 +200,7 @@ export default function DashboardLayout() {
         </header>
 
         {menuOpen && (
-          <nav className="flex flex-wrap gap-2 px-4 pb-4 sm:px-6 xl:hidden" aria-label="Sections">
+          <nav className="pop-in flex flex-wrap gap-2 px-4 pb-4 sm:px-6 xl:hidden" aria-label="Sections">
             {NAV_ITEMS.map((item) => (
               <TopPill key={item.to} {...item} />
             ))}
