@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { applicationDefault, cert, getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { isPreviewMode, previewAuth, previewDb } from './previewDb.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,11 +116,9 @@ export function getFirebaseApp() {
 }
 
 export function getAdminAuth() {
-  if (isPreviewMode()) return previewAuth;
   return getAuth(getFirebaseApp());
 }
 
 export function getDb() {
-  if (isPreviewMode()) return previewDb;
   return getFirestore(getFirebaseApp());
 }

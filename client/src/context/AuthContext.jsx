@@ -6,7 +6,7 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { auth, isFirebaseConfigured, missingFirebaseEnvVars, previewUser } from '../lib/firebase';
+import { auth, isFirebaseConfigured, missingFirebaseEnvVars } from '../lib/firebase';
 import { initProfile } from '../lib/api';
 
 const AuthContext = createContext(null);
@@ -34,7 +34,7 @@ function formatAuthError(error) {
 }
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(previewUser);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(isFirebaseConfigured);
 
   useEffect(() => {
