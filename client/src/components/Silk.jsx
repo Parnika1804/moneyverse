@@ -64,15 +64,12 @@ export default function Silk({ tone = 'sage', seed = 1, strands = 70, className 
           <stop offset="45%" stopColor={t.strand} stopOpacity="1" />
           <stop offset="100%" stopColor={t.strand} stopOpacity="0.25" />
         </linearGradient>
-        <filter id={`${id}-soft`} x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="18" />
-        </filter>
       </defs>
       <rect width="800" height="800" fill={t.base} />
       <rect width="800" height="800" fill={`url(#${id}-shade)`} />
       <rect width="800" height="800" fill={`url(#${id}-glow)`} />
-      {/* Ribbon body: a blurred copy gives the fabric its fold shading */}
-      <g filter={`url(#${id}-soft)`} opacity="0.55">
+      {/* Ribbon body: soft translucent strokes give the fabric its fold shading without GPU blur */}
+      <g opacity="0.22">
         {paths.filter((_, i) => i % 6 === 0).map((p, i) => (
           <path key={i} d={p.d} fill="none" stroke={t.shade} strokeWidth="26" opacity={p.o * 0.5} />
         ))}
